@@ -1,0 +1,372 @@
+@{
+    ViewData["Title"] = "Carga masiva de compañías";
+    var maxFilas = (int)(ViewBag.MaxFilas ?? 1000);
+}
+
+<style>
+    .dropzone-box { border: 2px dashed #b9a3bd; border-radius: 10px; background: #faf6fb; padding: 2rem 1rem; text-align: center; cursor: pointer; }
+    .dropzone-box:hover, .dropzone-box.arrastrando { background: #f3eaf5; }
+    .kpi { border-left: 4px solid #5d1665; }
+    .kpi .n { font-size: 1.6rem; font-weight: 700; line-height: 1; }
+    .kpi.rojo { border-left-color: #dc3545; } .kpi.gris { border-left-color: #6c757d; }
+    .kpi.verde { border-left-color: #28a745; } .kpi.ambar { border-left-color: #f0ad4e; }
+    .row-existe td { background: #f8f9fa; color: #6c757d; }
+    .row-adv td { background: #fff8e6; }
+    .row-err td { background: #fdecea; }
+    .tabla-carga td, .tabla-carga th { vertical-align: middle; font-size: .85rem; white-space: nowrap; }
+    .tabla-carga td.wrap { white-space: normal; min-width: 320px; }
+    .stepper { display: flex; gap: .5rem; flex-wrap: wrap; font-size: .8rem; }
+    .stepper .st { padding: .25rem .7rem; border-radius: 20px; background: #e9ecef; color: #6c757d; }
+    .stepper .st.on { background: #5d1665; color: #fff; font-weight: 600; }
+    .stepper .st.done { background: #d4edda; color: #155724; }
+    .chip { cursor: pointer; }
+    .chip.active { background: #5d1665; color: #fff; border-color: #5d1665; }
+    .btn-morado { color: #fff; background-color: #5d1665; border-color: #5d1665; }
+    .btn-morado:hover { color: #fff; background-color: #5a1160; border-color: #5a1160; }
+</style>
+
+@Html.AntiForgeryToken()
+
+<div class="wrapper">
+    <div class="content-wrapper">
+
+        <div class="content-header">
+            <div class="container-fluid">
+                <div class="row mb-2">
+                    <div class="col-sm-6">
+                        <h1 class="m-0 titulo-formulario">
+                            <i class="fas fa-file-upload mr-2"></i>Carga masiva de compañías médicas
+                        </h1>
+                    </div>
+                    <div class="col-sm-6">
+                        <ol class="breadcrumb float-sm-right">
+                            <li class="breadcrumb-item"><a href="@Url.Action("Index", "Home")">Inicio</a></li>
+                            <li class="breadcrumb-item active">Carga masiva compañías</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <section class="content">
+            <div class="container-fluid">
+
+                <div class="stepper mb-3" id="stepper">
+                    <span class="st" data-p="1">1. Archivo</span>
+                    <span class="st" data-p="2">2. Validación</span>
+                    <span class="st" data-p="3">3. Creación</span>
+                    <span class="st" data-p="4">4. Resultado</span>
+                </div>
+
+                <!-- Paso 1: archivo -->
+                <div id="p1" class="paso">
+                    <div class="row">
+                        <div class="col-lg-8">
+                            <div class="card">
+                                <div class="card-header"><h3 class="card-title"><i class="fas fa-file-csv mr-1"></i>Archivo de compañías</h3></div>
+                                <div class="card-body">
+                                    <input type="file" id="fileCsv" accept=".csv,.txt" style="display:none;" />
+                                    <div class="dropzone-box" id="dropzone">
+                                        <i class="fas fa-cloud-upload-alt fa-2x text-muted mb-2"></i>
+                                        <div id="txtArchivo"><strong>Arrastre el archivo CSV aquí</strong> o haga clic para seleccionarlo</div>
+                                        <small class="text-muted">Un archivo por sede. Máximo @maxFilas.ToString("N0") filas y 1 MB. Separador <code>;</code> o <code>,</code>.</small>
+                                    </div>
+                                    <div class="mt-3 d-flex justify-content-between">
+                                        <a href="@Url.Action("DescargarPlantilla")" class="btn btn-outline-secondary btn-sm"><i class="fas fa-download mr-1"></i>Descargar plantilla</a>
+                                        <button class="btn btn-morado" id="btnValidar" disabled><i class="fas fa-check-double mr-1"></i>Validar archivo</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-lg-4">
+                            <div class="card">
+                                <div class="card-header"><h3 class="card-title"><i class="fas fa-info-circle mr-1"></i>Cómo funciona</h3></div>
+                                <div class="card-body" style="font-size:.85rem;">
+                                    <ul class="pl-3 mb-2">
+                                        <li>Cada fila crea <strong>una compañía y su usuario</strong>.</li>
+                                        <li>El <strong>login es el RUC</strong>.</li>
+                                        <li>Primero se <strong>valida</strong>: no se guarda nada hasta que usted lo confirme.</li>
+                                        <li>Si la compañía <strong>ya existe</strong> (por ejemplo, cargada desde otra sede) se omite y no se modifica.</li>
+                                        <li>Las credenciales <strong>no se envían</strong> al crear.</li>
+                                        <li>Las cuentas bancarias se traen de SAP aparte.</li>
+                                    </ul>
+                                    <hr class="my-2">
+                                    <div class="font-weight-bold mb-1">Columnas de la plantilla</div>
+                                    <small class="text-muted">
+                                        RUC*, RAZON_SOCIAL*, CODIGO_ENTIDAD*, TIPO_ENTIDAD_MEDICA*, CODIGO_ACREEDOR*, CODIGO_CORRENTISTA, DIRECCION, TELEFONO, CELULAR, EMAIL*, NOMBRES*, APELLIDO_PATERNO*, APELLIDO_MATERNO, NUMERO_DOCUMENTO, CELULAR_USUARIO, CARGO<br>(* obligatorias)
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Paso 2: validacion -->
+                <div id="p2" class="paso" style="display:none;">
+                    <div class="alert alert-light border py-2" style="font-size:.85rem;">
+                        <i class="fas fa-file-csv mr-1 text-muted"></i>Archivo: <strong id="lblArchivo"></strong> · <span id="lblFilas"></span> filas leídas.
+                        <strong>Todavía no se ha guardado nada.</strong>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-3 col-6"><div class="card kpi verde mb-2"><div class="card-body py-2"><div class="n" id="kListas">0</div><small class="text-muted">Listas para crear</small></div></div></div>
+                        <div class="col-md-3 col-6"><div class="card kpi gris mb-2"><div class="card-body py-2"><div class="n" id="kExisten">0</div><small class="text-muted">Ya existen (se omiten)</small></div></div></div>
+                        <div class="col-md-3 col-6"><div class="card kpi ambar mb-2"><div class="card-body py-2"><div class="n" id="kAdv">0</div><small class="text-muted">Con advertencia</small></div></div></div>
+                        <div class="col-md-3 col-6"><div class="card kpi rojo mb-2"><div class="card-body py-2"><div class="n" id="kErr">0</div><small class="text-muted">Con error (no se crean)</small></div></div></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap">
+                                <div class="chips" data-tabla="tbValidacion">
+                                    <span class="badge badge-light border chip active" data-f="todas">Todas</span>
+                                    <span class="badge badge-light border chip" data-f="LISTA">Listas</span>
+                                    <span class="badge badge-light border chip" data-f="EXISTE">Ya existen</span>
+                                    <span class="badge badge-light border chip" data-f="ADVERTENCIA">Advertencias</span>
+                                    <span class="badge badge-light border chip" data-f="ERROR">Errores</span>
+                                </div>
+                                <button class="btn btn-outline-secondary btn-sm" id="btnErrores"><i class="fas fa-download mr-1"></i>Descargar errores (CSV)</button>
+                            </div>
+                        </div>
+                        <div class="card-body p-0" style="overflow-x:auto;">
+                            <table class="table table-sm mb-0 tabla-carga">
+                                <thead class="thead-light"><tr>
+                                    <th>Fila</th><th>Resultado</th><th>RUC</th><th>Razón social</th><th>Cód. entidad</th><th>Cód. acreedor</th><th>Correo</th><th>Detalle</th>
+                                </tr></thead>
+                                <tbody id="tbValidacion"></tbody>
+                            </table>
+                        </div>
+                        <div class="card-footer d-flex justify-content-between">
+                            <button class="btn btn-outline-secondary" id="btnOtroArchivo"><i class="fas fa-arrow-left mr-1"></i>Cargar otro archivo</button>
+                            <button class="btn btn-morado" id="btnCrear"><i class="fas fa-user-plus mr-1"></i>Crear <span id="nCrear">0</span> compañías y usuarios</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Paso 3: creacion -->
+                <div id="p3" class="paso" style="display:none;">
+                    <div class="card">
+                        <div class="card-body text-center py-5">
+                            <i class="fas fa-spinner fa-spin fa-2x text-muted mb-3"></i>
+                            <h5 class="mb-1">Creando compañías y usuarios…</h5>
+                            <p class="text-muted mb-3" style="font-size:.85rem;">Se procesa por tandas. No cierre esta ventana.</p>
+                            <div class="progress mx-auto" style="max-width:520px; height:22px;">
+                                <div class="progress-bar bg-success" id="barra" style="width:0%">0%</div>
+                            </div>
+                            <div class="mt-2 text-muted" id="txtProgreso" style="font-size:.85rem;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Paso 4: resultado -->
+                <div id="p4" class="paso" style="display:none;">
+                    <div class="alert alert-success py-2" id="alertaFinal"><i class="fas fa-check-circle mr-1"></i>Carga terminada. Los usuarios se crearon <strong>sin enviar correo</strong>.</div>
+                    <div class="row">
+                        <div class="col-md-3 col-6"><div class="card kpi verde mb-2"><div class="card-body py-2"><div class="n" id="rCreadas">0</div><small class="text-muted">Creadas</small></div></div></div>
+                        <div class="col-md-3 col-6"><div class="card kpi gris mb-2"><div class="card-body py-2"><div class="n" id="rExisten">0</div><small class="text-muted">Ya existían (omitidas)</small></div></div></div>
+                        <div class="col-md-3 col-6"><div class="card kpi ambar mb-2"><div class="card-body py-2"><div class="n" id="rAdv">0</div><small class="text-muted">De las creadas, con advertencia</small></div></div></div>
+                        <div class="col-md-3 col-6"><div class="card kpi rojo mb-2"><div class="card-body py-2"><div class="n" id="rErr">0</div><small class="text-muted">Con error (no creadas)</small></div></div></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap">
+                                <div class="chips" data-tabla="tbResultado">
+                                    <span class="badge badge-light border chip active" data-f="todas">Todas</span>
+                                    <span class="badge badge-light border chip" data-f="CREADA">Creadas</span>
+                                    <span class="badge badge-light border chip" data-f="EXISTE">Ya existían</span>
+                                    <span class="badge badge-light border chip" data-f="ERROR">Errores</span>
+                                </div>
+                                <button class="btn btn-outline-secondary btn-sm" id="btnResultado"><i class="fas fa-download mr-1"></i>Descargar resultado (CSV)</button>
+                            </div>
+                        </div>
+                        <div class="card-body p-0" style="overflow-x:auto; max-height:420px;">
+                            <table class="table table-sm mb-0 tabla-carga">
+                                <thead class="thead-light"><tr>
+                                    <th>Fila</th><th>Resultado</th><th>RUC</th><th>Razón social</th><th>Cód. entidad</th><th>Cód. acreedor</th><th>Correo</th><th>Detalle</th>
+                                </tr></thead>
+                                <tbody id="tbResultado"></tbody>
+                            </table>
+                        </div>
+                        <div class="card-footer" style="font-size:.9rem;">
+                            <strong>Siguientes pasos:</strong> corrija las filas con error en el CSV y vuelva a cargar el mismo archivo (solo se crearán las que faltan); luego traiga las cuentas bancarias desde SAP y, el día de la salida, envíe las credenciales.
+                            <button class="btn btn-morado btn-sm float-right" id="btnNuevo"><i class="fas fa-redo mr-1"></i>Cargar otro archivo</button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const TANDA = 50;
+        let archivoSel = null;
+        let nombreArchivo = '';
+        let filas = [];
+
+        const ETQ = {
+            LISTA:       ['success',   'Lista'],
+            ADVERTENCIA: ['warning',   'Advertencia'],
+            EXISTE:      ['secondary', 'Ya existe'],
+            ERROR:       ['danger',    'Error'],
+            CREADA:      ['success',   'Creada']
+        };
+        const CLS = { EXISTE: 'row-existe', ADVERTENCIA: 'row-adv', ERROR: 'row-err' };
+
+        function esc(s) {
+            return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        function token() { return document.querySelector('input[name="__RequestVerificationToken"]').value; }
+
+        function paso(p) {
+            $('.paso').hide(); $('#p' + p).show();
+            $('#stepper .st').each(function () {
+                const n = +$(this).data('p');
+                $(this).removeClass('on done').addClass(n === p ? 'on' : (n < p ? 'done' : ''));
+            });
+        }
+
+        // ---- Paso 1: elegir archivo ----
+        function seleccionar(file) {
+            if (!file) return;
+            archivoSel = file;
+            $('#txtArchivo').html('<i class="fas fa-file-csv text-success mr-1"></i><strong>' + esc(file.name) + '</strong> <span class="text-muted">(' + Math.max(1, Math.round(file.size / 1024)) + ' KB)</span>');
+            $('#btnValidar').prop('disabled', false);
+        }
+        function reiniciar() {
+            archivoSel = null; filas = []; $('#fileCsv').val('');
+            $('#txtArchivo').html('<strong>Arrastre el archivo CSV aquí</strong> o haga clic para seleccionarlo');
+            $('#btnValidar').prop('disabled', true);
+            paso(1);
+        }
+        $('#dropzone').on('click', () => $('#fileCsv').click());
+        $('#fileCsv').on('change', function () { seleccionar(this.files[0]); });
+        $('#dropzone').on('dragover', e => { e.preventDefault(); $('#dropzone').addClass('arrastrando'); })
+                      .on('dragleave drop', () => $('#dropzone').removeClass('arrastrando'))
+                      .on('drop', e => { e.preventDefault(); seleccionar(e.originalEvent.dataTransfer.files[0]); });
+
+        // ---- Validar ----
+        $('#btnValidar').on('click', function () {
+            if (!archivoSel) return;
+            const fd = new FormData();
+            fd.append('archivo', archivoSel);
+            f_loading();
+            fetch('@Url.Action("Validar")', { method: 'POST', headers: { 'RequestVerificationToken': token() }, body: fd })
+                .then(r => r.json())
+                .then(res => {
+                    f_remove_loading();
+                    if (!res.success) { f_alert('e', '', esc(res.message)); return; }
+                    filas = res.filas; nombreArchivo = res.nombreArchivo;
+                    $('#lblArchivo').text(nombreArchivo); $('#lblFilas').text(filas.length);
+                    pintarResumenValidacion(); pintarTabla('tbValidacion', 'todas'); paso(2);
+                })
+                .catch(() => { f_remove_loading(); f_alert('e', '', 'No se pudo validar el archivo.'); });
+        });
+
+        function contar(est) { return filas.filter(f => f.estado === est).length; }
+
+        function pintarResumenValidacion() {
+            const adv = contar('ADVERTENCIA');
+            $('#kListas').text(contar('LISTA') + adv); $('#kExisten').text(contar('EXISTE'));
+            $('#kAdv').text(adv); $('#kErr').text(contar('ERROR'));
+            $('#nCrear').text(contar('LISTA') + adv);
+            $('#btnCrear').prop('disabled', (contar('LISTA') + adv) === 0);
+        }
+
+        function pintarTabla(idTbody, filtro) {
+            const rows = filas.filter(f => filtro === 'todas' || f.estado === filtro || (filtro === 'CREADA' && f.estado === 'CREADA'))
+                .map(f => {
+                    const e = ETQ[f.estado] || ['light', f.estado];
+                    return '<tr class="' + (CLS[f.estado] || '') + '"><td>' + f.fila + '</td>' +
+                        '<td><span class="badge badge-' + e[0] + '">' + e[1] + '</span></td>' +
+                        '<td>' + esc(f.ruc) + '</td><td>' + esc(f.razonSocial) + '</td><td>' + esc(f.codigoEntidad) + '</td>' +
+                        '<td>' + (f.codigoAcreedor ? esc(f.codigoAcreedor) : '<span class="text-danger">—</span>') + '</td>' +
+                        '<td>' + esc(f.email) + '</td><td class="wrap">' + esc(f.mensaje) + '</td></tr>';
+                }).join('');
+            $('#' + idTbody).html(rows || '<tr><td colspan="8" class="text-center text-muted py-3">Sin filas para este filtro</td></tr>');
+        }
+
+        $(document).on('click', '.chip', function () {
+            const cont = $(this).closest('.chips');
+            cont.find('.chip').removeClass('active'); $(this).addClass('active');
+            pintarTabla(cont.data('tabla'), $(this).data('f'));
+        });
+
+        // ---- Descargas (CSV generado en el navegador) ----
+        function descargarCsv(nombre, lista) {
+            const cab = ['FILA', 'RESULTADO', 'RUC', 'RAZON_SOCIAL', 'CODIGO_ENTIDAD', 'CODIGO_ACREEDOR', 'EMAIL', 'DETALLE'];
+            const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+            const lineas = [cab.join(';')].concat(lista.map(f =>
+                [f.fila, (ETQ[f.estado] || [0, f.estado])[1], f.ruc, f.razonSocial, f.codigoEntidad, f.codigoAcreedor, f.email, f.mensaje].map(q).join(';')));
+            const blob = new Blob(['﻿' + lineas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        }
+        $('#btnErrores').on('click', () => {
+            const lista = filas.filter(f => f.estado === 'ERROR');
+            if (lista.length === 0) { f_alert('i', '', 'No hay filas con error.'); return; }
+            descargarCsv('errores_validacion.csv', lista);
+        });
+        $('#btnResultado').on('click', () => descargarCsv('resultado_carga.csv', filas));
+        $('#btnOtroArchivo, #btnNuevo').on('click', reiniciar);
+
+        // ---- Crear por tandas ----
+        $('#btnCrear').on('click', function () {
+            const n = contar('LISTA') + contar('ADVERTENCIA');
+            Swal.fire({
+                icon: 'question', title: 'Crear ' + n + ' compañías y usuarios',
+                html: 'Se crearán las compañías y sus usuarios (login = RUC).<br>Las filas con error y las que ya existen <strong>no se tocan</strong>.<br>No se enviarán correos.',
+                showCancelButton: true, confirmButtonText: 'Sí, crear', cancelButtonText: 'Cancelar', confirmButtonColor: '#28a745'
+            }).then(r => { if (r.isConfirmed) crear(); });
+        });
+
+        async function crear() {
+            const pendientes = filas.filter(f => f.estado === 'LISTA' || f.estado === 'ADVERTENCIA');
+            const total = pendientes.length;
+            let hechas = 0, falloTanda = false;
+            paso(3); actualizarProgreso(0, total);
+
+            for (let i = 0; i < pendientes.length; i += TANDA) {
+                const tanda = pendientes.slice(i, i + TANDA);
+                try {
+                    const resp = await fetch('@Url.Action("CrearTanda")', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token() },
+                        body: JSON.stringify({ filas: tanda })
+                    });
+                    const res = await resp.json();
+                    if (!res.success) throw new Error(res.message || 'Error al crear la tanda');
+                    res.filas.forEach(r => { const idx = filas.findIndex(f => f.fila === r.fila); if (idx >= 0) filas[idx] = r; });
+                } catch (err) {
+                    falloTanda = true;
+                    tanda.forEach(t => { const idx = filas.findIndex(f => f.fila === t.fila);
+                        if (idx >= 0) { filas[idx].estado = 'ERROR'; filas[idx].mensaje = 'No se procesó: ' + err.message; } });
+                }
+                hechas += tanda.length;
+                actualizarProgreso(hechas, total);
+            }
+            mostrarResultado(falloTanda);
+        }
+
+        function actualizarProgreso(hechas, total) {
+            const pct = total ? Math.round(hechas * 100 / total) : 100;
+            $('#barra').css('width', pct + '%').text(pct + '%');
+            $('#txtProgreso').text('Procesando ' + hechas + ' de ' + total);
+        }
+
+        function mostrarResultado(hubofallo) {
+            const creadas = filas.filter(f => f.estado === 'CREADA');
+            $('#rCreadas').text(creadas.length);
+            $('#rAdv').text(creadas.filter(f => /advertencia/i.test(f.mensaje)).length);
+            $('#rExisten').text(contar('EXISTE')); $('#rErr').text(contar('ERROR'));
+            $('#alertaFinal').removeClass('alert-success alert-warning')
+                .addClass(hubofallo || contar('ERROR') > 0 ? 'alert-warning' : 'alert-success')
+                .html('<i class="fas fa-check-circle mr-1"></i>Carga terminada. Los usuarios se crearon <strong>sin enviar correo</strong>.' +
+                      (hubofallo ? ' <strong>Algunas tandas no se procesaron: revise los errores y vuelva a cargar el archivo.</strong>' : ''));
+            $('.chips[data-tabla="tbResultado"] .chip').removeClass('active').first().addClass('active');
+            pintarTabla('tbResultado', 'todas'); paso(4);
+        }
+
+        paso(1);
+    </script>
+}

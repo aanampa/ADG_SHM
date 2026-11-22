@@ -1,4 +1,5 @@
     using Microsoft.AspNetCore.Authentication;
+using SHM.AppDomain.Constants;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -75,7 +76,8 @@ public class AuthController : Controller
             }
 
             // Validar campos requeridos
-            if (string.IsNullOrEmpty(model.Username) || string.IsNullOrEmpty(model.Password))
+            // En ambientes de pruebas (DEV, TEST, QA) la clave no es obligatoria
+            if (string.IsNullOrEmpty(model.Username) || (!AmbienteInstancia.EsPruebas(instancia) && string.IsNullOrEmpty(model.Password)))
             {
                 SetModelView(model);
                 ViewBag.LoginMessage = "Usuario y contraseña son requeridos";
@@ -116,8 +118,9 @@ public class AuthController : Controller
                 return RedirectToAction("Index", "Home");
             }
 
-            // Modo NO-PROD - login sin validación de contraseña pero con datos reales
-            if (instancia != "PROD")
+            // Ambientes de pruebas (DEV, TEST, QA) - login sin validación de contraseña pero con datos reales.
+            // Cualquier otro valor de InstanceName se trata como produccion.
+            if (AmbienteInstancia.EsPruebas(instancia))
             {
                 // Obtener usuario solo por login (sin validar password)
                 var usuarioDev = await _usuarioService.GetUsuarioByLoginAsync(model.Username);

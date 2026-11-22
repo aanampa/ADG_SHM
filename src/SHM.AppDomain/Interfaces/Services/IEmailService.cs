@@ -158,4 +158,22 @@ public interface IEmailService
         decimal? montoTotal,
         string tablaAprobadoresHtml,
         int idOrdenPago);
+
+    /// <summary>
+    /// Avisa a una compania medica que una o varias de sus facturas fueron pagadas.
+    /// Un solo correo (usuarios en Para, contactos en CC) y un solo registro en SHM_EMAIL_LOG (tipo PAGO_FACTURA).
+    /// </summary>
+    Task<bool> EnviarEmailPagoFacturaAsync(
+        List<(string Email, string Nombre)> toRecipients,
+        List<(string Email, string Nombre)> ccRecipients,
+        string razonSocial,
+        string? ruc,
+        List<SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto> facturas,
+        int idEntidadMedica);
+
+    /// <summary>
+    /// Envia un aviso simple (por ejemplo, una falla de un proceso automatico) a una lista de correos.
+    /// Queda registrado en SHM_EMAIL_LOG (tipo ALERTA_PROCESO).
+    /// </summary>
+    Task<bool> EnviarEmailAlertaProcesoAsync(List<string> destinatarios, string asunto, string mensaje);
 }

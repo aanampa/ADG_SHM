@@ -56,6 +56,8 @@
                                     "FACTURA_APROBADA" => "Aprobada",
                                     "FACTURA_RECHAZADA" => "Rechazada",
                                     EstadoDescripcion.Produccion.FacturaPagada => "Pagada",
+                                    "ACTUALIZAR_ESTADO_PAGO" => "Pago informado",
+                                    "AVISO_PAGO" => "Aviso de pago",
                                     _ => item.Accion
                                 };
                                 <span class="badge @badgeColor" style="font-size: 0.75rem;">@accionTexto</span>
@@ -63,7 +65,7 @@
                         </div>
                         <div class="d-flex justify-content-between align-items-center">
                             <small style="color: var(--text-secondary);">
-                                <i class="bi bi-person me-1"></i>@(item.NombreUsuario ?? "Sistema")
+                                <i class="bi bi-person me-1"></i>@(string.IsNullOrWhiteSpace(item.NombreUsuario) ? "Sistema" : item.NombreUsuario)
                             </small>
                             <small style="color: var(--text-secondary);">
                                 <i class="bi bi-calendar3 me-1"></i>@(item.FechaAccion?.ToString("dd/MM/yyyy HH:mm") ?? "-")

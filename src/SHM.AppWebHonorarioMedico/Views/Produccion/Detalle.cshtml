@@ -413,6 +413,15 @@
                                     </div>
                                 }
 
+                                @if (SHM.AppDomain.Constants.EstadoPagoSap.EsPagado(Model.PagoEstado))
+                                {
+                                    <div class="mt-2">
+                                        <button type="button" id="btnAvisoPago" class="btn btn-outline-success btn-sm" onclick="enviarAvisoPago()">
+                                            <i class="fas fa-envelope mr-1"></i>Enviar aviso de pago
+                                        </button>
+                                    </div>
+                                }
+
                                 @* Documentos Adjuntos *@
                                 @if (Model.Estado != EstadoDescripcion.Produccion.FacturaPendiente && Model.Estado != EstadoDescripcion.Produccion.FacturaSolicitada && archivos.Any())
                                 {
@@ -538,6 +547,91 @@
                 }
             }
         });
+
+        function escHtml(t) {
+            return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        // Aviso de pago individual a la compañía médica
+        function enviarAvisoPago() {
+            var guid = document.getElementById('hdnGuidProduccion').value;
+            var btn = document.getElementById('btnAvisoPago');
+            if (btn) btn.disabled = true;
+
+            fetch('@Url.Action("InfoAvisoPago", "Produccion")?guid=' + encodeURIComponent(guid))
+                .then(r => r.json())
+                .then(info => {
+                    if (!info.success) {
+                        if (btn) btn.disabled = false;
+                        Swal.fire({ icon: 'error', title: 'Error', text: info.message, confirmButtonColor: '#dc3545' });
+                        return;
+                    }
+                    if (!info.pagada) {
+                        if (btn) btn.disabled = false;
+                        Swal.fire({ icon: 'warning', title: 'Factura no pagada',
+                            text: 'SAP aún no informa esta factura como pagada. Sincronice el pago con SAP antes de avisar.',
+                            confirmButtonColor: '#f26522' });
+                        return;
+                    }
+                    if (!info.destinatarios || info.destinatarios.length === 0) {
+                        if (btn) btn.disabled = false;
+                        Swal.fire({ icon: 'warning', title: 'Sin destinatarios',
+                            text: 'La compañía no tiene usuarios activos con correo. Registre un correo para poder avisar.',
+                            confirmButtonColor: '#f26522' });
+                        return;
+                    }
+
+                    var reenviar = !!info.fechaAviso;
+                    var html = '<p style="margin-bottom:0.5rem;">Factura <b>' + escHtml(info.comprobante) + '</b></p>';
+                    if (reenviar) {
+                        html += '<p style="color:#f26522;margin-bottom:0.5rem;">Ya se avisó el ' + escHtml(info.fechaAviso) + '. ¿Desea reenviar el aviso?</p>';
+                    }
+                    html += '<p style="margin-bottom:0.25rem;text-align:left;"><b>Para:</b> ' + info.destinatarios.map(escHtml).join(', ') + '</p>';
+                    if (info.enCopia && info.enCopia.length > 0) {
+                        html += '<p style="margin-bottom:0;text-align:left;"><b>Con copia:</b> ' + info.enCopia.map(escHtml).join(', ') + '</p>';
+                    }
+
+                    Swal.fire({
+                        icon: 'question',
+                        title: reenviar ? 'Reenviar aviso de pago' : 'Enviar aviso de pago',
+                        html: html,
+                        showCancelButton: true,
+                        confirmButtonColor: '#28a745',
+                        cancelButtonColor: '#6c757d',
+                        confirmButtonText: reenviar ? 'Sí, reenviar' : 'Sí, enviar',
+                        cancelButtonText: 'Cancelar'
+                    }).then(result => {
+                        if (!result.isConfirmed) { if (btn) btn.disabled = false; return; }
+
+                        Swal.fire({ title: 'Enviando...', text: 'Por favor espere.', allowOutsideClick: false,
+                            allowEscapeKey: false, showConfirmButton: false, didOpen: () => { Swal.showLoading(); } });
+
+                        fetch('@Url.Action("EnviarAvisoPago", "Produccion")', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ guidRegistro: guid, reenviar: reenviar })
+                        })
+                            .then(r => r.json())
+                            .then(data => {
+                                if (data.success) {
+                                    Swal.fire({ icon: 'success', title: 'Éxito', text: data.message, confirmButtonColor: '#28a745' })
+                                        .then(() => location.reload());
+                                } else {
+                                    if (btn) btn.disabled = false;
+                                    Swal.fire({ icon: 'error', title: 'Error', text: data.message, confirmButtonColor: '#dc3545' });
+                                }
+                            })
+                            .catch(() => {
+                                if (btn) btn.disabled = false;
+                                Swal.fire({ icon: 'error', title: 'Error', text: 'Error al procesar la solicitud', confirmButtonColor: '#dc3545' });
+                            });
+                    });
+                })
+                .catch(() => {
+                    if (btn) btn.disabled = false;
+                    Swal.fire({ icon: 'error', title: 'Error', text: 'Error al consultar los datos del aviso', confirmButtonColor: '#dc3545' });
+                });
+        }
 
         function devolverFactura() {
             var guid = document.getElementById('hdnGuidProduccion').value;

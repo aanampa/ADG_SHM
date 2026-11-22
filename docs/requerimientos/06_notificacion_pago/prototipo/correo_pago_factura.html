@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PROTOTIPO - Correo de pago de factura</title>
+    <!--
+      PROTOTIPO del correo "Pago de factura" (datos de ejemplo). Mismo estilo que SolicitudFactura.html.
+      Asunto (una factura):   Pago de factura E001-0008014
+      Asunto (varias):        Pago de 2 facturas - CLINICA SANTA ANA S.A.C.
+      Destinatarios: usuarios de la compañia (Para) y contactos activos (CC).
+      En la plantilla real, el bloque de cada comprobante se repite por cada factura pagada.
+    -->
+</head>
+<body style="font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.6; color: #333333; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f5f5f5;">
+
+    <div style="background-color: #ffffff; margin: 20px; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+
+        <!-- Header -->
+        <div style="background: linear-gradient(135deg, #5d1665 0%, #8b2472 100%); padding: 30px 20px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">Honorarios Médicos</h1>
+            <p style="color: rgba(255, 255, 255, 0.9); margin: 10px 0 0 0; font-size: 14px;">Grupo San Pablo</p>
+        </div>
+
+        <div style="padding: 35px 15px;">
+
+            <h2 style="color: #5d1665; margin: 0 0 20px 0; text-align: center; font-size: 22px; font-weight: 600;">Pago de Facturas Realizado</h2>
+
+            <p style="margin: 0 0 20px 0; font-size: 16px;">
+                Estimado/a <strong style="color: #5d1665;">CLINICA SANTA ANA S.A.C.</strong>,
+            </p>
+            <p style="margin: 0 0 20px 0; color: #555555; font-size: 15px;">
+                Le informamos que se ha realizado el pago de los siguientes comprobantes (RUC <strong>20100012345</strong>):
+            </p>
+
+            <!-- ============ Comprobante 1: Factura con detraccion ============ -->
+            <div style="border: 1px solid #e8e0ea; border-radius: 8px; overflow: hidden; margin: 0 0 18px 0;">
+                <div style="background-color: #f8f4f9; padding: 10px 15px; border-bottom: 1px solid #e8e0ea;">
+                    <table style="width:100%; border-collapse: collapse;"><tr>
+                        <td style="font-weight: 700; color: #5d1665; font-size: 15px;">Factura E001-0008014</td>
+                        <td style="text-align: right;"><span style="background-color: #28a745; color: #ffffff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 10px;">PAGADA</span></td>
+                    </tr></table>
+                </div>
+                <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                    <tr><td style="padding: 8px 15px; color: #777; width: 46%; border-bottom: 1px solid #f0f0f0;">Fecha de emisión</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">05/11/2026</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Producción</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">PRD-2026-000458 · Sede Surco</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Subtotal</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">S/ 4,450.00</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">IGV (18%)</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">S/ 801.00</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Importe total</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0; font-weight: 600;">S/ 5,251.00</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Detracción (12%)</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">S/ 630.12</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Fecha de pago</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">19/11/2026</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Banco / Cuenta de depósito</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">BCP · 19100123456789</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">N° de operación</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">OP-2026-0001234</td></tr>
+                    <tr><td style="padding: 10px 15px; color: #155724; font-weight: 700; background-color: #eaf6ec;">Monto pagado</td><td style="padding: 10px 15px; color: #155724; font-weight: 700; background-color: #eaf6ec;">S/ 4,620.88</td></tr>
+                </table>
+            </div>
+
+            <!-- ============ Comprobante 2: Recibo por honorarios con renta ============ -->
+            <div style="border: 1px solid #e8e0ea; border-radius: 8px; overflow: hidden; margin: 0 0 18px 0;">
+                <div style="background-color: #f8f4f9; padding: 10px 15px; border-bottom: 1px solid #e8e0ea;">
+                    <table style="width:100%; border-collapse: collapse;"><tr>
+                        <td style="font-weight: 700; color: #5d1665; font-size: 15px;">Recibo por honorarios E001-0000502</td>
+                        <td style="text-align: right;"><span style="background-color: #28a745; color: #ffffff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 10px;">PAGADA</span></td>
+                    </tr></table>
+                </div>
+                <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                    <tr><td style="padding: 8px 15px; color: #777; width: 46%; border-bottom: 1px solid #f0f0f0;">Fecha de emisión</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">06/11/2026</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Producción</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">PRD-2026-000461 · Sede Surco</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Subtotal</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">S/ 2,000.00</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Retención de renta</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">S/ 160.00</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Importe total</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0; font-weight: 600;">S/ 2,000.00</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Fecha de pago</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">19/11/2026</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">Banco / Cuenta de depósito</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">BCP · 19100123456789</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; border-bottom: 1px solid #f0f0f0;">N° de operación</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">OP-2026-0001235</td></tr>
+                    <tr><td style="padding: 10px 15px; color: #155724; font-weight: 700; background-color: #eaf6ec;">Monto pagado</td><td style="padding: 10px 15px; color: #155724; font-weight: 700; background-color: #eaf6ec;">S/ 1,840.00</td></tr>
+                </table>
+            </div>
+
+            <!-- Total (solo si hay mas de un comprobante; un total por moneda) -->
+            <table style="width: 100%; border-collapse: collapse; margin: 5px 0 20px 0;">
+                <tr>
+                    <td style="padding: 12px 15px; background-color: #5d1665; color: #ffffff; font-weight: 600; border-radius: 8px 0 0 8px;">Total pagado (2 comprobantes)</td>
+                    <td style="padding: 12px 15px; background-color: #5d1665; color: #ffffff; font-weight: 700; text-align: right; border-radius: 0 8px 8px 0;">S/ 6,460.88</td>
+                </tr>
+            </table>
+
+            <div style="text-align: center; margin: 25px 0 10px 0;">
+                <a href="#" style="display: inline-block; background: linear-gradient(135deg, #5d1665 0%, #8b2472 100%); color: #ffffff; padding: 16px 40px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px;">Ver en el Portal</a>
+            </div>
+
+            <div style="background-color: #f8f9fa; border-left: 4px solid #5d1665; padding: 12px 15px; margin: 20px 0 5px 0; border-radius: 0 5px 5px 0;">
+                <p style="margin: 0; color: #666666; font-size: 13px;">
+                    El detalle de cada comprobante también está disponible en el <strong>Portal de Compañías Médicas</strong>.
+                    Si tiene alguna consulta sobre el pago, comuníquese con el área de Honorarios Médicos.
+                </p>
+            </div>
+        </div>
+
+        <div style="background-color: #f8f8f8; padding: 15px 30px; text-align: center; border-top: 1px solid #eeeeee;">
+            <p style="margin: 0 0 10px 0; color: #888888; font-size: 12px;">Este es un correo automático, por favor no respondas a este mensaje.</p>
+            <p style="margin: 0; color: #aaaaaa; font-size: 11px;">© 2026 Grupo San Pablo. Todos los derechos reservados.</p>
+        </div>
+    </div>
+
+    <div style="text-align: center; padding: 20px;">
+        <p style="margin: 0; color: #999999; font-size: 11px;">Sistema de Honorarios Médicos - Portal Web</p>
+    </div>
+</body>
+</html>

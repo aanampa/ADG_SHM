@@ -141,6 +141,11 @@ try
     builder.Services.AddScoped<IOrdenPagoProduccionService, OrdenPagoProduccionService>();
     builder.Services.AddScoped<IOrdenPagoAprobacionService, OrdenPagoAprobacionService>();
     builder.Services.AddScoped<IOrdenPagoLiquidacionService, OrdenPagoLiquidacionService>();
+    builder.Services.AddScoped<IPagoSincronizacionRepository, PagoSincronizacionRepository>();
+    builder.Services.AddScoped<IPagoBitacoraService, PagoBitacoraService>();
+    builder.Services.AddScoped<IAvisoPagoService, AvisoPagoService>();
+    builder.Services.AddScoped<ICargaMasivaCompaniaRepository, CargaMasivaCompaniaRepository>();
+    builder.Services.AddScoped<ICargaMasivaCompaniaService, CargaMasivaCompaniaService>();
     builder.Services.AddScoped<IOrdenPagoLiberacionRepository, OrdenPagoLiberacionRepository>();
     builder.Services.AddScoped<IOrdenPagoLiberacionService, OrdenPagoLiberacionService>();
     builder.Services.AddScoped<IPerfilAprobacionService, PerfilAprobacionService>();

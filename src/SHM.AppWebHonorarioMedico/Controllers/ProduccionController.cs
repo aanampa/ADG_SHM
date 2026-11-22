@@ -34,6 +34,7 @@ public class ProduccionController : Controller
     private readonly ISanPabloApiService _sanPabloApiService;
     private readonly IUsuarioService _usuarioService;
     private readonly IEmailLogRepository _emailLogRepository;
+    private readonly IAvisoPagoService _avisoPagoService;
 
     public ProduccionController(
         ILogger<ProduccionController> logger,
@@ -48,8 +49,10 @@ public class ProduccionController : Controller
         IConfiguration configuration,
         ISanPabloApiService sanPabloApiService,
         IUsuarioService usuarioService,
-        IEmailLogRepository emailLogRepository)
+        IEmailLogRepository emailLogRepository,
+        IAvisoPagoService avisoPagoService)
     {
+        _avisoPagoService = avisoPagoService;
         _logger = logger;
         _produccionService = produccionService;
         _tablaDetalleService = tablaDetalleService;
@@ -687,6 +690,78 @@ public class ProduccionController : Controller
             _logger.LogError(ex, "Error al aceptar factura: {Guid}", request?.GuidRegistro);
             return Json(new { success = false, message = "Error al procesar la solicitud" });
         }
+    }
+
+    /// <summary>
+    /// Datos para el boton "Enviar aviso de pago": si la factura esta pagada segun SAP, si ya se aviso
+    /// y a quienes se enviaria.
+    ///
+    /// <author>ADG Antonio</author>
+    /// <created>2026-11-21</created>
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> InfoAvisoPago(string guid)
+    {
+        try
+        {
+            var produccion = string.IsNullOrWhiteSpace(guid) ? null : await _produccionService.GetProduccionByGuidAsync(guid);
+            if (produccion == null)
+                return Json(new { success = false, message = "No se encontró la factura." });
+
+            var info = await _avisoPagoService.GetInfoAsync(produccion.IdProduccion);
+            if (info == null)
+                return Json(new { success = false, message = "No se encontró la factura." });
+
+            return Json(new
+            {
+                success = true,
+                pagada = info.Pagada,
+                fechaAviso = info.FechaAviso?.ToString("dd/MM/yyyy HH:mm"),
+                comprobante = $"{info.Serie}-{info.Numero}",
+                destinatarios = info.Destinatarios,
+                enCopia = info.EnCopia
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error al consultar datos del aviso de pago. GUID: {Guid}", guid);
+            return Json(new { success = false, message = "Error al consultar los datos del aviso." });
+        }
+    }
+
+    /// <summary>
+    /// Envia el aviso de pago de una factura a la compania medica (boton "Enviar aviso de pago").
+    /// Si ya se aviso antes, solo lo reenvia cuando reenviar = true.
+    ///
+    /// <author>ADG Antonio</author>
+    /// <created>2026-11-21</created>
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> EnviarAvisoPago([FromBody] EnviarAvisoPagoRequest request)
+    {
+        try
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.GuidRegistro))
+                return Json(new { success = false, message = "Datos de solicitud inválidos" });
+
+            var produccion = await _produccionService.GetProduccionByGuidAsync(request.GuidRegistro);
+            if (produccion == null)
+                return Json(new { success = false, message = "No se encontró la factura." });
+
+            var resultado = await _avisoPagoService.EnviarAsync(produccion.IdProduccion, GetCurrentUserId(), request.Reenviar);
+            return Json(new { success = resultado.Exito, message = resultado.Mensaje });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error al enviar el aviso de pago. GUID: {Guid}", request?.GuidRegistro);
+            return Json(new { success = false, message = "Error al enviar el aviso de pago." });
+        }
+    }
+
+    public class EnviarAvisoPagoRequest
+    {
+        public string? GuidRegistro { get; set; }
+        public bool Reenviar { get; set; }
     }
 
     // /// <summary>

@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PROTOTIPO - Carga masiva de compañías - SHM</title>
+    <!--
+      PROTOTIPO (no es la pantalla final). Datos de ejemplo. No guarda nada.
+      Reutiliza los estilos reales del Portal Administrativo (AdminLTE), referenciados desde el repositorio:
+      abrir este archivo desde la carpeta del repositorio para que se vea con el diseño real.
+      Muestra 3 opciones nuevas del menú: Carga masiva de compañías, Enviar credenciales, Sincronizar cuentas.
+      Para recorrer la carga: Validar -> Crear -> Resultado. La barra negra inferior salta entre pasos.
+    -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,400i,700&display=fallback">
+    <link rel="stylesheet" href="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/plugins/fontawesome-free/css/all.min.css">
+    <link rel="stylesheet" href="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/dist/css/adminlte.css">
+    <link rel="stylesheet" href="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/plugins/sweetalert2/sweetalert2.min.css">
+    <link rel="stylesheet" href="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/css/site.css" />
+    <style>
+        .titulo-formulario { color: #844484; font-size: 25px !important; font-weight: bold; }
+        .btn-morado { color: #fff; background-color: #5d1665; border-color: #5d1665; box-shadow: none; }
+        .btn-morado:hover { color: #fff; background-color: #5a1160; border-color: #5a1160; }
+        .layout-navbar-fixed .content-wrapper { margin-top: 0 !important; padding-top: 20px !important; }
+        .content-header { padding: 0 0.5rem !important; }
+        .table td, .table th { vertical-align: middle; font-size: .85rem; white-space: nowrap; }
+        .table td.wrap { white-space: normal; }
+        .kpi { border-left: 4px solid #5d1665; }
+        .kpi .n { font-size: 1.6rem; font-weight: 700; line-height: 1; }
+        .kpi.rojo { border-left-color: #dc3545; } .kpi.gris { border-left-color: #6c757d; }
+        .kpi.verde { border-left-color: #28a745; } .kpi.ambar { border-left-color: #f0ad4e; }
+        .dropzone-box { border: 2px dashed #b9a3bd; border-radius: 10px; background: #faf6fb; padding: 2rem 1rem; text-align: center; cursor: pointer; }
+        .dropzone-box:hover { background: #f3eaf5; }
+        .row-ok td { }
+        .row-existe td { background: #f8f9fa; color: #6c757d; }
+        .row-adv td { background: #fff8e6; }
+        .row-err td { background: #fdecea; }
+        .stepper { display: flex; gap: .5rem; flex-wrap: wrap; font-size: .8rem; }
+        .stepper .st { padding: .25rem .7rem; border-radius: 20px; background: #e9ecef; color: #6c757d; }
+        .stepper .st.on { background: #5d1665; color: #fff; font-weight: 600; }
+        .stepper .st.done { background: #d4edda; color: #155724; }
+        .chip { cursor: pointer; }
+        .chip.active { background: #5d1665; color: #fff; border-color: #5d1665; }
+        .vista { display: none; }
+        .vista.on { display: block; }
+        .proto-bar { position: fixed; right: 1rem; bottom: 1rem; z-index: 2000; background: #0F172A; color: #fff;
+            border-radius: 12px; padding: .6rem .8rem; font-size: .8rem; box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: 330px; }
+        .proto-bar b { color: #FBBF24; }
+        .proto-bar button { font-size: .72rem; margin: .15rem .1rem 0 0; border: 0; border-radius: 6px; padding: .2rem .45rem; background: #334155; color: #fff; }
+        .proto-bar button:hover { background: #475569; }
+    </style>
+</head>
+<body class="hold-transition sidebar-mini layout-fixed layout-navbar-fixed">
+
+    <!-- Navbar -->
+    <nav class="main-header navbar navbar-expand navbar-white navbar-light">
+        <ul class="navbar-nav">
+            <li class="nav-item"><a class="nav-link" data-widget="pushmenu" href="#" role="button"><i class="fas fa-bars"></i></a></li>
+            <li class="nav-item d-none d-sm-inline-block"><a href="#" class="nav-link">Inicio</a></li>
+        </ul>
+        <ul class="navbar-nav ml-auto align-items-center">
+            <li class="nav-item"><span class="nav-link text-primary">Bienvenido SYSADMIN</span></li>
+            <li class="nav-item"><a class="nav-link" href="#" title="Salir"><i class="fas fa-sign-out-alt fa-sm fa-fw mr-2 text-gray-400"></i></a></li>
+        </ul>
+    </nav>
+
+    <!-- Sidebar -->
+    <aside class="main-sidebar sidebar-dark-primary elevation-4 sidebar-mini" style="background-color:#5d1665; height:auto">
+        <a href="#" class="brand-link" style="background-color:#ffffff!important">
+            <span class="brand-text" style="color: #5d1665; font-size:1rem; margin-left: .75rem;">Sistema de Honorarios M.</span>
+        </a>
+        <div class="sidebar">
+            <nav class="mt-2">
+                <ul class="nav nav-pills nav-sidebar flex-column" role="menu">
+                    <li class="nav-item menu-open">
+                        <a href="#" class="nav-link"><i class="nav-icon fas fa-cogs"></i><p>ADMINISTRACION<i class="right fas fa-angle-left"></i></p></a>
+                        <ul class="nav nav-treeview">
+                            <li class="nav-item"><a href="#" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Entidad Médica</p></a></li>
+                            <li class="nav-item"><a href="#" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Usuarios Externos</p></a></li>
+                            <!-- OPCIONES NUEVAS -->
+                            <li class="nav-item"><a href="#" class="nav-link" id="mnCarga" onclick="irVista('carga');return false;"><i class="far fa-circle nav-icon"></i><p>Carga masiva compañías</p></a></li>
+                            <li class="nav-item"><a href="#" class="nav-link" id="mnCred" onclick="irVista('credenciales');return false;"><i class="far fa-circle nav-icon"></i><p>Enviar credenciales</p></a></li>
+                            <li class="nav-item"><a href="#" class="nav-link" id="mnCuentas" onclick="irVista('cuentas');return false;"><i class="far fa-circle nav-icon"></i><p>Sincronizar cuentas</p></a></li>
+                        </ul>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    </aside>
+
+    <div class="wrapper">
+        <div class="content-wrapper">
+
+            <div class="content-header py-2">
+                <div class="container-fluid">
+                    <h1 class="m-0 titulo-formulario" style="font-size: 1.2rem;" id="tituloPantalla">
+                        <i class="fas fa-file-upload mr-2"></i>Carga masiva de compañías médicas
+                    </h1>
+                    <ol class="breadcrumb m-0 bg-transparent p-0 mt-1" style="font-size: 0.8rem;">
+                        <li class="breadcrumb-item"><a href="#">Inicio</a></li>
+                        <li class="breadcrumb-item"><a href="#">Administración</a></li>
+                        <li class="breadcrumb-item active" id="bcActual">Carga masiva compañías</li>
+                    </ol>
+                </div>
+            </div>
+
+            <section class="content">
+                <div class="container-fluid">
+
+                    <!-- ===================== CARGA: pasos 1-4 ===================== -->
+                    <div id="v-carga" class="vista on">
+
+                        <div class="stepper mb-3" id="stepper">
+                            <span class="st" data-p="1">1. Archivo</span>
+                            <span class="st" data-p="2">2. Validación</span>
+                            <span class="st" data-p="3">3. Creación</span>
+                            <span class="st" data-p="4">4. Resultado</span>
+                        </div>
+
+                        <!-- Paso 1: subir -->
+                        <div id="p1" class="paso">
+                            <div class="row">
+                                <div class="col-lg-8">
+                                    <div class="card">
+                                        <div class="card-header"><h3 class="card-title"><i class="fas fa-file-csv mr-1"></i>Archivo de compañías</h3></div>
+                                        <div class="card-body">
+                                            <div class="dropzone-box" onclick="elegirArchivo()">
+                                                <i class="fas fa-cloud-upload-alt fa-2x text-muted mb-2"></i>
+                                                <div id="txtArchivo"><strong>Arrastre el archivo CSV aquí</strong> o haga clic para seleccionarlo</div>
+                                                <small class="text-muted">Un archivo por sede (aprox. 300 filas). Máximo 1.000 filas y 1 MB. Separador <code>;</code> o <code>,</code>, UTF-8.</small>
+                                            </div>
+                                            <div class="mt-3 d-flex justify-content-between">
+                                                <a href="#" class="btn btn-outline-secondary btn-sm" onclick="descargar('plantilla_companias.csv');return false;"><i class="fas fa-download mr-1"></i>Descargar plantilla</a>
+                                                <button class="btn btn-morado" id="btnValidar" disabled onclick="validar()"><i class="fas fa-check-double mr-1"></i>Validar archivo</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-lg-4">
+                                    <div class="card">
+                                        <div class="card-header"><h3 class="card-title"><i class="fas fa-info-circle mr-1"></i>Cómo funciona</h3></div>
+                                        <div class="card-body" style="font-size:.85rem;">
+                                            <ul class="pl-3 mb-2">
+                                                <li>Cada fila crea <strong>una compañía y su usuario</strong>.</li>
+                                                <li>El <strong>login es el RUC</strong>.</li>
+                                                <li>Primero se <strong>valida</strong>: no se guarda nada hasta que usted lo confirme.</li>
+                                                <li>Si la compañía <strong>ya existe</strong> (por ejemplo, cargada desde otra sede) se omite y no se modifica.</li>
+                                                <li>Las credenciales <strong>no se envían</strong> al crear; se envían después, en <em>Enviar credenciales</em>.</li>
+                                                <li>Las cuentas bancarias se traen de SAP en <em>Sincronizar cuentas</em>.</li>
+                                            </ul>
+                                            <hr class="my-2">
+                                            <div class="font-weight-bold mb-1">Columnas de la plantilla</div>
+                                            <small class="text-muted">
+                                                RUC*, RAZON_SOCIAL*, CODIGO_ENTIDAD*, TIPO_ENTIDAD_MEDICA*, CODIGO_ACREEDOR*, CODIGO_CORRENTISTA, DIRECCION, TELEFONO, CELULAR, EMAIL*, NOMBRES*, APELLIDO_PATERNO*, APELLIDO_MATERNO, NUMERO_DOCUMENTO, CELULAR_USUARIO, CARGO<br>(* obligatorias)
+                                            </small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Paso 2: validación -->
+                        <div id="p2" class="paso" style="display:none;">
+                            <div class="alert alert-light border py-2" style="font-size:.85rem;">
+                                <i class="fas fa-file-csv mr-1 text-muted"></i>Archivo: <strong>companias_sede_surco.csv</strong> · 14 filas leídas.
+                                <strong>Todavía no se ha guardado nada.</strong>
+                            </div>
+                            <div class="row">
+                                <div class="col-md-3 col-6"><div class="card kpi verde mb-2"><div class="card-body py-2"><div class="n" id="kListas">0</div><small class="text-muted">Listas para crear</small></div></div></div>
+                                <div class="col-md-3 col-6"><div class="card kpi gris mb-2"><div class="card-body py-2"><div class="n" id="kExisten">0</div><small class="text-muted">Ya existen (se omiten)</small></div></div></div>
+                                <div class="col-md-3 col-6"><div class="card kpi ambar mb-2"><div class="card-body py-2"><div class="n" id="kAdv">0</div><small class="text-muted">Con advertencia</small></div></div></div>
+                                <div class="col-md-3 col-6"><div class="card kpi rojo mb-2"><div class="card-body py-2"><div class="n" id="kErr">0</div><small class="text-muted">Con error (no se crean)</small></div></div></div>
+                            </div>
+                            <div class="card">
+                                <div class="card-header">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap">
+                                        <div>
+                                            <span class="badge badge-light border chip active" data-f="todas">Todas</span>
+                                            <span class="badge badge-light border chip" data-f="ok">Listas</span>
+                                            <span class="badge badge-light border chip" data-f="existe">Ya existen</span>
+                                            <span class="badge badge-light border chip" data-f="adv">Advertencias</span>
+                                            <span class="badge badge-light border chip" data-f="err">Errores</span>
+                                        </div>
+                                        <a href="#" class="btn btn-outline-secondary btn-sm" onclick="descargar('errores_validacion.csv');return false;"><i class="fas fa-download mr-1"></i>Descargar errores (CSV)</a>
+                                    </div>
+                                </div>
+                                <div class="card-body p-0" style="overflow-x:auto;">
+                                    <table class="table table-sm mb-0">
+                                        <thead class="thead-light"><tr>
+                                            <th>Fila</th><th>Resultado</th><th>RUC</th><th>Razón social</th><th>Cód. entidad</th><th>Cód. acreedor</th><th>Correo</th><th>Detalle</th>
+                                        </tr></thead>
+                                        <tbody id="tbValidacion"></tbody>
+                                    </table>
+                                </div>
+                                <div class="card-footer d-flex justify-content-between">
+                                    <button class="btn btn-outline-secondary" onclick="paso(1)"><i class="fas fa-arrow-left mr-1"></i>Cargar otro archivo</button>
+                                    <button class="btn btn-morado" id="btnCrear" onclick="confirmarCrear()"><i class="fas fa-user-plus mr-1"></i>Crear <span id="nCrear">0</span> compañías y usuarios</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Paso 3: progreso -->
+                        <div id="p3" class="paso" style="display:none;">
+                            <div class="card">
+                                <div class="card-body text-center py-5">
+                                    <i class="fas fa-spinner fa-spin fa-2x text-muted mb-3"></i>
+                                    <h5 class="mb-1">Creando compañías y usuarios…</h5>
+                                    <p class="text-muted mb-3" style="font-size:.85rem;">Se procesa por tandas. No cierre esta ventana.</p>
+                                    <div class="progress mx-auto" style="max-width:520px; height:22px;">
+                                        <div class="progress-bar bg-success" id="barra" style="width:0%">0%</div>
+                                    </div>
+                                    <div class="mt-2 text-muted" id="txtProgreso" style="font-size:.85rem;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Paso 4: resultado -->
+                        <div id="p4" class="paso" style="display:none;">
+                            <div class="alert alert-success py-2"><i class="fas fa-check-circle mr-1"></i>Carga terminada. Los usuarios se crearon <strong>sin enviar correo</strong>.</div>
+                            <div class="row">
+                                <div class="col-md-3 col-6"><div class="card kpi verde mb-2"><div class="card-body py-2"><div class="n" id="rCreadas">0</div><small class="text-muted">Creadas</small></div></div></div>
+                                <div class="col-md-3 col-6"><div class="card kpi gris mb-2"><div class="card-body py-2"><div class="n" id="rExisten">0</div><small class="text-muted">Ya existían (omitidas)</small></div></div></div>
+                                <div class="col-md-3 col-6"><div class="card kpi ambar mb-2"><div class="card-body py-2"><div class="n" id="rAdv">0</div><small class="text-muted">De las creadas, con advertencia</small></div></div></div>
+                                <div class="col-md-3 col-6"><div class="card kpi rojo mb-2"><div class="card-body py-2"><div class="n" id="rErr">0</div><small class="text-muted">Con error (no creadas)</small></div></div></div>
+                            </div>
+                            <div class="card">
+                                <div class="card-header"><h3 class="card-title">Siguientes pasos</h3></div>
+                                <div class="card-body" style="font-size:.9rem;">
+                                    <ol class="mb-3">
+                                        <li>Corregir las filas con error en el CSV y volver a cargar el mismo archivo: <strong>solo se crearán las que faltan</strong>.</li>
+                                        <li>Traer las cuentas bancarias desde SAP: <a href="#" onclick="irVista('cuentas');return false;">Sincronizar cuentas</a>.</li>
+                                        <li>El día de la salida, enviar las claves: <a href="#" onclick="irVista('credenciales');return false;">Enviar credenciales</a>.</li>
+                                    </ol>
+                                    <a href="#" class="btn btn-outline-secondary btn-sm" onclick="descargar('resultado_carga.csv');return false;"><i class="fas fa-download mr-1"></i>Descargar resultado (CSV)</a>
+                                    <button class="btn btn-morado btn-sm" onclick="paso(1)"><i class="fas fa-redo mr-1"></i>Cargar otro archivo</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ===================== ENVIAR CREDENCIALES ===================== -->
+                    <div id="v-credenciales" class="vista">
+                        <div class="alert alert-light border py-2" style="font-size:.85rem;">
+                            Se genera una <strong>clave temporal nueva</strong> para cada usuario y se envía por correo. Solo se incluye a quienes <strong>aún no recibieron credenciales</strong>. El usuario debe cambiar la clave en su primer ingreso.
+                        </div>
+                        <div class="row">
+                            <div class="col-md-3 col-6"><div class="card kpi ambar mb-2"><div class="card-body py-2"><div class="n" id="cPend">0</div><small class="text-muted">Pendientes de envío</small></div></div></div>
+                            <div class="col-md-3 col-6"><div class="card kpi verde mb-2"><div class="card-body py-2"><div class="n" id="cEnv">0</div><small class="text-muted">Enviadas</small></div></div></div>
+                            <div class="col-md-3 col-6"><div class="card kpi gris mb-2"><div class="card-body py-2"><div class="n" id="cSin">0</div><small class="text-muted">Sin correo</small></div></div></div>
+                            <div class="col-md-3 col-6"><div class="card kpi rojo mb-2"><div class="card-body py-2"><div class="n" id="cErr">0</div><small class="text-muted">Con error</small></div></div></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="form-inline">
+                                    <label class="mr-2 mb-0" style="font-size:.85rem;">Usuarios creados desde</label>
+                                    <input type="date" class="form-control form-control-sm mr-3" value="2026-11-20">
+                                    <label class="mr-2 mb-0" style="font-size:.85rem;">hasta</label>
+                                    <input type="date" class="form-control form-control-sm mr-3" value="2026-11-20">
+                                    <button class="btn btn-outline-secondary btn-sm">Filtrar</button>
+                                </div>
+                            </div>
+                            <div class="card-body p-0" style="overflow-x:auto;">
+                                <table class="table table-sm mb-0">
+                                    <thead class="thead-light"><tr><th>Login (RUC)</th><th>Compañía</th><th>Correo</th><th>Creado</th><th>Estado</th><th>Detalle</th></tr></thead>
+                                    <tbody id="tbCred"></tbody>
+                                </table>
+                            </div>
+                            <div class="card-footer d-flex justify-content-between align-items-center">
+                                <span class="text-muted" style="font-size:.8rem;">El envío es por tandas, con avance. Si se interrumpe, se puede repetir sin avisar dos veces.</span>
+                                <button class="btn btn-morado" id="btnEnviarCred" onclick="enviarCredenciales()"><i class="fas fa-paper-plane mr-1"></i>Enviar credenciales a <span id="nCred">0</span> usuarios</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ===================== SINCRONIZAR CUENTAS ===================== -->
+                    <div id="v-cuentas" class="vista">
+                        <div class="alert alert-light border py-2" style="font-size:.85rem;">
+                            Busca las compañías <strong>activas, con código de acreedor y sin cuentas bancarias</strong> y trae sus cuentas desde SAP, una por una. Se puede repetir sin duplicar. Requiere el catálogo de bancos cargado.
+                        </div>
+                        <div class="row">
+                            <div class="col-md-3 col-6"><div class="card kpi ambar mb-2"><div class="card-body py-2"><div class="n" id="sPend">0</div><small class="text-muted">Compañías sin cuentas</small></div></div></div>
+                            <div class="col-md-3 col-6"><div class="card kpi verde mb-2"><div class="card-body py-2"><div class="n" id="sOk">0</div><small class="text-muted">Con cuentas creadas</small></div></div></div>
+                            <div class="col-md-3 col-6"><div class="card kpi gris mb-2"><div class="card-body py-2"><div class="n" id="sNoSap">0</div><small class="text-muted">SAP no devolvió cuentas</small></div></div></div>
+                            <div class="col-md-3 col-6"><div class="card kpi rojo mb-2"><div class="card-body py-2"><div class="n" id="sSinAc">0</div><small class="text-muted">Sin código de acreedor</small></div></div></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center">
+                                <div class="custom-control custom-checkbox">
+                                    <input type="checkbox" class="custom-control-input" id="chkTodas">
+                                    <label class="custom-control-label" for="chkTodas" style="font-size:.85rem;">Incluir también las que ya tienen cuentas (trae cuentas nuevas)</label>
+                                </div>
+                            </div>
+                            <div class="card-body p-0" style="overflow-x:auto;">
+                                <table class="table table-sm mb-0">
+                                    <thead class="thead-light"><tr><th>RUC</th><th>Razón social</th><th>Cód. acreedor</th><th>Resultado</th><th>Detalle</th></tr></thead>
+                                    <tbody id="tbCuentas"></tbody>
+                                </table>
+                            </div>
+                            <div class="card-footer d-flex justify-content-between align-items-center">
+                                <span class="text-muted" id="txtCuentas" style="font-size:.8rem;"></span>
+                                <button class="btn btn-morado" id="btnSync" onclick="sincronizarCuentas()"><i class="fas fa-sync-alt mr-1"></i>Sincronizar <span id="nSync">0</span> compañías con SAP</button>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Controles del prototipo -->
+    <div class="proto-bar">
+        <b>Prototipo</b> · saltar a:<br>
+        <button onclick="irVista('carga');paso(1)">1 Archivo</button>
+        <button onclick="irVista('carga');cargarArchivoDemo();validar()">2 Validación</button>
+        <button onclick="irVista('carga');cargarArchivoDemo();validar();setTimeout(finalDemo,0)">4 Resultado</button>
+        <button onclick="irVista('credenciales')">Credenciales</button>
+        <button onclick="irVista('cuentas')">Cuentas</button>
+    </div>
+
+    <script src="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/plugins/jquery/jquery.min.js"></script>
+    <script src="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/plugins/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/dist/js/adminlte.min.js"></script>
+    <script src="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/plugins/sweetalert2/sweetalert2.all.min.js"></script>
+    <script>
+        // ---- Datos de ejemplo: archivo de la sede "Surco" ----
+        // estado: ok | existe | adv | err
+        const FILAS = [
+            { n: 2,  e: 'ok',     ruc: '20100012345', rs: 'Clínica Santa Ana S.A.C.',        ce: 'C0101', ca: '3000001201', mail: 'admin@santaana.pe',     d: 'Lista para crear' },
+            { n: 3,  e: 'ok',     ruc: '20100023456', rs: 'Centro Médico Los Olivos S.A.',    ce: 'C0102', ca: '3000001202', mail: 'gerencia@losolivos.pe', d: 'Lista para crear' },
+            { n: 4,  e: 'ok',     ruc: '20100034567', rs: 'Servicios Radiológicos del Sur',   ce: 'C0103', ca: '3000001203', mail: 'contacto@radiosur.pe',  d: 'Lista para crear' },
+            { n: 5,  e: 'ok',     ruc: '20100045678', rs: 'Anestesiólogos Asociados S.R.L.',  ce: 'C0104', ca: '3000001204', mail: 'cobranzas@anestesia.pe', d: 'Lista para crear' },
+            { n: 6,  e: 'ok',     ruc: '20100056789', rs: 'Cirugía General y Laparoscópica',  ce: 'C0105', ca: '3000001205', mail: 'admin@cirugiagl.pe',    d: 'Lista para crear' },
+            { n: 7,  e: 'ok',     ruc: '20100067890', rs: 'Laboratorio Clínico Integral',     ce: 'C0106', ca: '3000001206', mail: 'lab@integral.pe',       d: 'Lista para crear' },
+            { n: 8,  e: 'existe', ruc: '20536779168', rs: 'Pediatría Especializada S.A.C.',   ce: 'C0045', ca: '3000000092', mail: 'pediatria@esp.pe',      d: 'Ya existe (cargada antes, otra sede). No se modifica ni se crea otro usuario' },
+            { n: 9,  e: 'existe', ruc: '20512345678', rs: 'Traumatología y Ortopedia S.A.',   ce: 'C0051', ca: '3000000431', mail: 'trauma@orto.pe',        d: 'Ya existe (cargada antes, otra sede). No se modifica ni se crea otro usuario' },
+            { n: 10, e: 'adv',    ruc: '20100078901', rs: 'Cardiología Moderna S.A.C.',       ce: 'C0107', ca: '3000001207', mail: 'cardio@moderna.pe',     d: 'Se crea. Advertencia: el correo ya lo usa otro usuario (login 20487654321)' },
+            { n: 11, e: 'adv',    ruc: '20512345679', rs: 'Gastroenterología Lima',           ce: 'C0108', ca: '3000001208', mail: 'gastro@lima.pe',        d: 'Se crea. Advertencia: teléfono con formato no estándar (se guarda tal cual)' },
+            { n: 12, e: 'err',    ruc: '2010009',     rs: 'Neurología Avanzada',              ce: 'C0109', ca: '3000001209', mail: 'neuro@avanzada.pe',     d: 'RUC inválido: debe tener 11 dígitos' },
+            { n: 13, e: 'err',    ruc: '20100090123', rs: 'Urología del Centro S.A.C.',       ce: 'C0110', ca: '',           mail: 'uro@centro.pe',         d: 'Falta el código de acreedor (obligatorio)' },
+            { n: 14, e: 'err',    ruc: '20100101234', rs: 'Oftalmología Visión Plena',        ce: 'C0045', ca: '3000001211', mail: 'vision@plena.pe',       d: 'El código de entidad C0045 ya pertenece a otra compañía (RUC 20536779168)' },
+            { n: 15, e: 'err',    ruc: '20100112345', rs: 'Dermatología Piel Sana',           ce: 'C0112', ca: '3000001212', mail: 'sin-arroba.pe',         d: 'Correo con formato inválido' }
+        ];
+        const ETQ = { ok: ['success', 'Lista'], existe: ['secondary', 'Ya existe'], adv: ['warning', 'Advertencia'], err: ['danger', 'Error'] };
+        const CLS = { ok: 'row-ok', existe: 'row-existe', adv: 'row-adv', err: 'row-err' };
+        let filtro = 'todas', archivoCargado = false;
+
+        function irVista(v) {
+            $('.vista').removeClass('on'); $('#v-' + v).addClass('on');
+            $('.nav-link').removeClass('active');
+            const t = { carga: ['fa-file-upload', 'Carga masiva de compañías médicas', 'Carga masiva compañías', '#mnCarga'],
+                        credenciales: ['fa-paper-plane', 'Enviar credenciales', 'Enviar credenciales', '#mnCred'],
+                        cuentas: ['fa-sync-alt', 'Sincronizar cuentas bancarias con SAP', 'Sincronizar cuentas', '#mnCuentas'] }[v];
+            $('#tituloPantalla').html('<i class="fas ' + t[0] + ' mr-2"></i>' + t[1]);
+            $('#bcActual').text(t[2]); $(t[3]).addClass('active');
+            if (v === 'credenciales') pintarCred();
+            if (v === 'cuentas') pintarCuentas();
+        }
+
+        function paso(p) {
+            $('.paso').hide(); $('#p' + p).show();
+            $('#stepper .st').each(function () {
+                const n = +$(this).data('p');
+                $(this).removeClass('on done').addClass(n === p ? 'on' : (n < p ? 'done' : ''));
+            });
+            if (p === 1) { archivoCargado = false; $('#btnValidar').prop('disabled', true);
+                $('#txtArchivo').html('<strong>Arrastre el archivo CSV aquí</strong> o haga clic para seleccionarlo'); }
+        }
+
+        function elegirArchivo() { cargarArchivoDemo(); }
+        function cargarArchivoDemo() {
+            archivoCargado = true;
+            $('#txtArchivo').html('<i class="fas fa-file-csv text-success mr-1"></i><strong>companias_sede_surco.csv</strong> <span class="text-muted">(14 filas, 3 KB)</span>');
+            $('#btnValidar').prop('disabled', false);
+        }
+
+        function validar() {
+            const c = k => FILAS.filter(f => f.e === k).length;
+            $('#kListas').text(c('ok') + c('adv')); $('#kExisten').text(c('existe')); $('#kAdv').text(c('adv')); $('#kErr').text(c('err'));
+            $('#nCrear').text(c('ok') + c('adv'));
+            pintarValidacion(); paso(2);
+        }
+        function pintarValidacion() {
+            const rows = FILAS.filter(f => filtro === 'todas' || f.e === filtro).map(f =>
+                '<tr class="' + CLS[f.e] + '"><td>' + f.n + '</td><td><span class="badge badge-' + ETQ[f.e][0] + '">' + ETQ[f.e][1] + '</span></td>' +
+                '<td>' + f.ruc + '</td><td>' + f.rs + '</td><td>' + f.ce + '</td><td>' + (f.ca || '<span class="text-danger">—</span>') + '</td><td>' + f.mail + '</td>' +
+                '<td class="wrap" style="min-width:320px;">' + f.d + '</td></tr>').join('');
+            $('#tbValidacion').html(rows);
+        }
+        $(document).on('click', '.chip', function () {
+            $('.chip').removeClass('active'); $(this).addClass('active'); filtro = $(this).data('f'); pintarValidacion();
+        });
+
+        function confirmarCrear() {
+            const n = FILAS.filter(f => f.e === 'ok' || f.e === 'adv').length;
+            Swal.fire({
+                icon: 'question', title: 'Crear ' + n + ' compañías y usuarios',
+                html: 'Se crearán las compañías y sus usuarios (login = RUC).<br>Las filas con error y las que ya existen <strong>no se tocan</strong>.<br>No se enviarán correos.',
+                showCancelButton: true, confirmButtonText: 'Sí, crear', cancelButtonText: 'Cancelar', confirmButtonColor: '#28a745'
+            }).then(r => { if (r.isConfirmed) crear(); });
+        }
+
+        function crear() {
+            paso(3);
+            const total = FILAS.filter(f => f.e === 'ok' || f.e === 'adv').length;
+            let hecho = 0;
+            const t = setInterval(function () {
+                hecho = Math.min(total, hecho + 2);
+                const pct = Math.round(hecho * 100 / total);
+                $('#barra').css('width', pct + '%').text(pct + '%');
+                $('#txtProgreso').text('Procesando ' + hecho + ' de ' + total + ' (tanda ' + Math.ceil(hecho / 50) + ')');
+                if (hecho >= total) { clearInterval(t); setTimeout(finalDemo, 500); }
+            }, 350);
+        }
+        function finalDemo() {
+            const c = k => FILAS.filter(f => f.e === k).length;
+            $('#rCreadas').text(c('ok') + c('adv')); $('#rExisten').text(c('existe')); $('#rAdv').text(c('adv')); $('#rErr').text(c('err'));
+            paso(4);
+        }
+
+        function descargar(nombre) {
+            Swal.fire({ icon: 'info', title: 'Prototipo', text: 'Aquí se descargaría el archivo ' + nombre + '.', confirmButtonColor: '#f26522' });
+        }
+
+        // ---- Enviar credenciales ----
+        const USUARIOS = [
+            ['20100012345', 'Clínica Santa Ana S.A.C.', 'admin@santaana.pe', 'pend', ''],
+            ['20100023456', 'Centro Médico Los Olivos S.A.', 'gerencia@losolivos.pe', 'pend', ''],
+            ['20100034567', 'Servicios Radiológicos del Sur', 'contacto@radiosur.pe', 'pend', ''],
+            ['20100045678', 'Anestesiólogos Asociados S.R.L.', 'cobranzas@anestesia.pe', 'pend', ''],
+            ['20100056789', 'Cirugía General y Laparoscópica', 'admin@cirugiagl.pe', 'pend', ''],
+            ['20100067890', 'Laboratorio Clínico Integral', '', 'sin', 'La compañía no tiene correo registrado'],
+            ['20536779168', 'Pediatría Especializada S.A.C.', 'pediatria@esp.pe', 'env', 'Enviado el 18/11/2026 10:42'],
+            ['20512345678', 'Traumatología y Ortopedia S.A.', 'trauma@orto.pe', 'env', 'Enviado el 18/11/2026 10:42']
+        ];
+        const EC = { pend: ['warning', 'Pendiente'], env: ['success', 'Enviado'], sin: ['secondary', 'Sin correo'], err: ['danger', 'Error'] };
+        function pintarCred() {
+            const c = k => USUARIOS.filter(u => u[3] === k).length;
+            $('#cPend').text(c('pend')); $('#cEnv').text(c('env')); $('#cSin').text(c('sin')); $('#cErr').text(c('err')); $('#nCred').text(c('pend'));
+            $('#btnEnviarCred').prop('disabled', c('pend') === 0);
+            $('#tbCred').html(USUARIOS.map(u => '<tr><td>' + u[0] + '</td><td>' + u[1] + '</td><td>' + (u[2] || '<span class="text-muted">—</span>') + '</td><td>20/11/2026</td>' +
+                '<td><span class="badge badge-' + EC[u[3]][0] + '">' + EC[u[3]][1] + '</span></td><td class="wrap">' + u[4] + '</td></tr>').join(''));
+        }
+        function enviarCredenciales() {
+            Swal.fire({
+                icon: 'warning', title: 'Enviar credenciales',
+                html: 'Se generará una <strong>clave temporal nueva</strong> y se enviará por correo a los usuarios pendientes.<br>Esta acción avisa a las compañías.',
+                showCancelButton: true, confirmButtonText: 'Sí, enviar', cancelButtonText: 'Cancelar', confirmButtonColor: '#f26522'
+            }).then(r => {
+                if (!r.isConfirmed) return;
+                USUARIOS.forEach(u => { if (u[3] === 'pend') { u[3] = 'env'; u[4] = 'Enviado el 20/11/2026 ' + '09:15'; } });
+                pintarCred();
+                Swal.fire({ icon: 'success', title: 'Envío terminado', text: 'Enviadas: 5. Sin correo: 1.', confirmButtonColor: '#28a745' });
+            });
+        }
+
+        // ---- Sincronizar cuentas ----
+        const CUENTAS = [
+            ['20100012345', 'Clínica Santa Ana S.A.C.', '3000001201', 'pend', ''],
+            ['20100023456', 'Centro Médico Los Olivos S.A.', '3000001202', 'pend', ''],
+            ['20100034567', 'Servicios Radiológicos del Sur', '3000001203', 'pend', ''],
+            ['20100045678', 'Anestesiólogos Asociados S.R.L.', '3000001204', 'pend', ''],
+            ['20100056789', 'Cirugía General y Laparoscópica', '3000001205', 'pend', ''],
+            ['20100067890', 'Laboratorio Clínico Integral', '', 'sinac', 'No tiene código de acreedor: no se consulta a SAP']
+        ];
+        const RES = { pend: ['warning', 'Pendiente'], ok: ['success', 'Cuentas creadas'], nosap: ['secondary', 'SAP sin cuentas'], sinac: ['danger', 'Sin código acreedor'], banco: ['warning', 'Banco no en catálogo'] };
+        let sincronizado = false;
+        function pintarCuentas() {
+            const c = k => CUENTAS.filter(x => x[3] === k).length;
+            $('#sPend').text(c('pend') + (sincronizado ? 0 : 0)); $('#sOk').text(c('ok') + c('banco')); $('#sNoSap').text(c('nosap')); $('#sSinAc').text(c('sinac'));
+            $('#nSync').text(c('pend')); $('#btnSync').prop('disabled', c('pend') === 0);
+            $('#txtCuentas').text(sincronizado ? 'Última sincronización: 20/11/2026 09:30' : 'Se consulta a SAP una compañía a la vez, en tandas.');
+            $('#tbCuentas').html(CUENTAS.map(x => '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td><td>' + (x[2] || '<span class="text-danger">—</span>') + '</td>' +
+                '<td><span class="badge badge-' + RES[x[3]][0] + '">' + RES[x[3]][1] + '</span></td><td class="wrap">' + x[4] + '</td></tr>').join(''));
+        }
+        function sincronizarCuentas() {
+            Swal.fire({
+                icon: 'question', title: 'Sincronizar cuentas con SAP',
+                text: 'Se consultará a SAP las cuentas de las compañías sin cuentas, una por una.',
+                showCancelButton: true, confirmButtonText: 'Sí, sincronizar', cancelButtonText: 'Cancelar', confirmButtonColor: '#28a745'
+            }).then(r => {
+                if (!r.isConfirmed) return;
+                const sim = [['ok', '2 cuentas creadas (BCP PEN, BBVA USD)'], ['ok', '1 cuenta creada (Interbank PEN)'],
+                             ['nosap', 'SAP no devolvió cuentas para el acreedor 3000001203'], ['banco', '1 cuenta creada sin banco: código 0099 no está en el catálogo'],
+                             ['ok', '1 cuenta creada (BCP PEN)']];
+                let i = 0;
+                CUENTAS.forEach(x => { if (x[3] === 'pend') { x[3] = sim[i][0]; x[4] = sim[i][1]; i++; } });
+                sincronizado = true; pintarCuentas();
+            });
+        }
+
+        // Inicio (la URL admite #archivo, #validacion, #resultado, #credenciales, #cuentas)
+        irVista('carga'); paso(1);
+        const h = location.hash.replace('#', '');
+        if (h === 'validacion') { cargarArchivoDemo(); validar(); }
+        else if (h === 'resultado') { cargarArchivoDemo(); validar(); finalDemo(); }
+        else if (h === 'credenciales' || h === 'cuentas') { irVista(h); }
+    </script>
+</body>
+</html>

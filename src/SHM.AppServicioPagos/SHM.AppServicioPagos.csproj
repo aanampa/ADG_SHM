@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SHM.AppServicioPagos</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SHM.AppDomain\SHM.AppDomain.csproj" />
+    <ProjectReference Include="..\SHM.AppApplication\SHM.AppApplication.csproj" />
+    <ProjectReference Include="..\SHM.AppInfrastructure\SHM.AppInfrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="nlog.config" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Plantillas de correo: se reutilizan las del Portal Administrativo (misma carpeta wwwroot/archivos/plantillas_html) -->
+  <ItemGroup>
+    <Content Include="..\SHM.AppWebHonorarioMedico\wwwroot\archivos\plantillas_html\**\*.html" Link="wwwroot\archivos\plantillas_html\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.1" />
+    <PackageReference Include="NLog.Extensions.Logging" Version="6.3.0" />
+  </ItemGroup>
+
+</Project>

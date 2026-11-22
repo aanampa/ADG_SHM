@@ -557,6 +557,7 @@ public class FacturasController : BaseController
                 MtoDescuento = produccion.MtoDescuento,
                 MtoSubtotal = produccion.MtoSubtotal,
                 MtoIgv = produccion.MtoIgv,
+                MtoRenta = produccion.MtoRenta,
                 MtoTotal = produccion.MtoTotal,
                 TipoComprobante = produccion.TipoComprobante,
                 Serie = produccion.Serie,

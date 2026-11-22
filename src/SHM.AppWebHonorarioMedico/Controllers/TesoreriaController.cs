@@ -34,6 +34,7 @@ public class TesoreriaController : Controller
     private readonly ISapApiService _sapApiService;
     private readonly IOrdenPagoProduccionRepository _ordenPagoProduccionRepository;
     private readonly IOrdenPagoLiberacionService _ordenPagoLiberacionService;
+    private readonly IPagoBitacoraService _pagoBitacoraService;
 
     public TesoreriaController(
         ILogger<TesoreriaController> logger,
@@ -46,7 +47,8 @@ public class TesoreriaController : Controller
         IWebHostEnvironment env,
         ISapApiService sapApiService,
         IOrdenPagoProduccionRepository ordenPagoProduccionRepository,
-        IOrdenPagoLiberacionService ordenPagoLiberacionService)
+        IOrdenPagoLiberacionService ordenPagoLiberacionService,
+        IPagoBitacoraService pagoBitacoraService)
     {
         _logger = logger;
         _ordenPagoService = ordenPagoService;
@@ -59,6 +61,7 @@ public class TesoreriaController : Controller
         _sapApiService = sapApiService;
         _ordenPagoProduccionRepository = ordenPagoProduccionRepository;
         _ordenPagoLiberacionService = ordenPagoLiberacionService;
+        _pagoBitacoraService = pagoBitacoraService;
     }
 
     /// <summary>
@@ -262,7 +265,11 @@ public class TesoreriaController : Controller
                 }
 
                 var ok = await _produccionService.UpdateEstadoAsync(guid, EstadoDescripcion.Produccion.FacturaPagada, idUsuario.Value);
-                if (ok) actualizados++;
+                if (ok)
+                {
+                    actualizados++;
+                    await _pagoBitacoraService.RegistrarFacturaPagadaAsync(produccion.IdProduccion, idUsuario.Value);
+                }
                 else errores.Add($"Factura {produccion.Serie}-{produccion.Numero}: error al actualizar.");
             }
 
@@ -277,6 +284,7 @@ public class TesoreriaController : Controller
                 if (pendientes == 0)
                 {
                     await _ordenPagoService.UpdateEstadoAsync(ordenPago.IdOrdenPago, EstadoDescripcion.OrdenPago.Pagado, idUsuario.Value);
+                    await _pagoBitacoraService.RegistrarOrdenPagadaAsync(ordenPago.IdOrdenPago, idUsuario.Value);
                     _logger.LogInformation("Orden de pago {Guid} actualizada a PAGADO.", request.GuidOrdenPago);
                 }
             }

@@ -1,6 +1,10 @@
+@using Microsoft.Extensions.Configuration
+@inject IConfiguration Configuration
 @{
     Layout = "_LayoutLogin";
     ViewData["Title"] = "Iniciar Sesión";
+    // Ambientes de pruebas (DEV, TEST, QA): sin clave ni captcha para agilizar el ingreso
+    var sinClave = SHM.AppDomain.Constants.AmbienteInstancia.EsPruebas(Configuration["AppSettings:InstanceName"]);
 }
 
 <div class="login-container">
@@ -71,7 +75,7 @@
                     <div class="mb-3">
                         <label class="form-label" style="font-weight: 600;">Contraseña</label>
                         <div style="position: relative;">
-                            <input type="password" class="form-control" name="password" id="password" placeholder="Ingrese su contraseña" required autocomplete="current-password">
+                            <input type="password" class="form-control" name="password" id="password" placeholder="@(sinClave ? "Opcional en este ambiente" : "Ingrese su contraseña")" required="@(!sinClave)" autocomplete="current-password">
                             <button type="button" class="password-toggle-btn" id="togglePassword" style="position: absolute; right: 0; top: 0; height: 100%; width: 3rem; border: none; background: transparent; color: #64748B; cursor: pointer; display: flex; align-items: center; justify-content: center; border-radius: 0 12px 12px 0;">
                                 <i class="bi bi-eye"></i>
                             </button>
@@ -82,6 +86,14 @@
                             </a>
                         </div>
                     </div>
+                    @if (sinClave)
+                    {
+                        <div class="alert alert-warning py-2" style="border-radius: 12px; font-size: 0.85rem;">
+                            <i class="bi bi-info-circle me-1"></i>Ambiente de pruebas: ingreso sin clave ni verificación de seguridad.
+                        </div>
+                    }
+                    else
+                    {
                     <div class="mb-4">
                         <label class="form-label" style="font-weight: 600;">Verificación de Seguridad</label>
                         <div style="display: flex; gap: 1rem; align-items: center; margin-bottom: 0.5rem;">
@@ -93,6 +105,7 @@
                         <input type="text" class="form-control" name="captchaAnswer" id="captchaAnswer" placeholder="Ingrese los 6 caracteres" required autocomplete="off" maxlength="6" style="text-transform: uppercase;">
                         <input type="hidden" name="captchaExpected" id="captchaExpected">
                     </div>
+                    }
                     <button type="submit" class="btn-login">
                         <i class="bi bi-box-arrow-in-right me-2"></i>Iniciar Sesión
                     </button>
@@ -218,11 +231,14 @@
             canvas.style.userSelect = 'none';
         }
 
+        // El captcha solo existe fuera de los ambientes de pruebas
+        const captchaActivo = !!document.getElementById('captchaCanvas');
+
         // Generate initial captcha
-        generateCaptcha();
+        if (captchaActivo) generateCaptcha();
 
         // Refresh captcha button
-        document.getElementById('refreshCaptcha').addEventListener('click', function() {
+        document.getElementById('refreshCaptcha')?.addEventListener('click', function() {
             this.querySelector('i').style.transform = 'rotate(360deg)';
             setTimeout(() => {
                 this.querySelector('i').style.transform = 'rotate(0deg)';
@@ -232,6 +248,7 @@
 
         // Form validation
         document.querySelector('form').addEventListener('submit', function(e) {
+            if (!captchaActivo) return;
             const userAnswer = document.getElementById('captchaAnswer').value.toUpperCase().trim();
             const expectedAnswer = document.getElementById('captchaExpected').value;
 

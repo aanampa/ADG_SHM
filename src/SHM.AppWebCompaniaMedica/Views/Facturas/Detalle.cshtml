@@ -145,10 +145,21 @@
                             <span style="color: var(--text-secondary);">Subtotal:</span>
                             <span style="font-weight: 600;">S/ @(Model.MtoSubtotal?.ToString("N2") ?? "0.00")</span>
                         </div>
-                        <div class="d-flex justify-content-between mb-2">
-                            <span style="color: var(--text-secondary);">IGV (18%):</span>
-                            <span style="font-weight: 600;">S/ @(Model.MtoIgv?.ToString("N2") ?? "0.00")</span>
-                        </div>
+                        @if (Model.TipoComprobante == "22" || Model.TipoComprobante == "02")
+                        {
+                            @* Recibo por honorarios: no tiene IGV, tiene retencion de 4ta categoria *@
+                            <div class="d-flex justify-content-between mb-2">
+                                <span style="color: var(--text-secondary);">Retenci&oacute;n (Impuesto a la Renta):</span>
+                                <span style="font-weight: 600; color: var(--danger);">- S/ @(Model.MtoRenta?.ToString("N2") ?? "0.00")</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="d-flex justify-content-between mb-2">
+                                <span style="color: var(--text-secondary);">IGV (18%):</span>
+                                <span style="font-weight: 600;">S/ @(Model.MtoIgv?.ToString("N2") ?? "0.00")</span>
+                            </div>
+                        }
                         <hr style="margin: 0.75rem 0; border-color: var(--border);">
                         <div class="d-flex justify-content-between">
                             <span style="font-weight: 700; font-size: 1.1rem;">Total:</span>

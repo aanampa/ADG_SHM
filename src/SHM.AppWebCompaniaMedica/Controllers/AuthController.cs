@@ -1,3 +1,4 @@
+using SHM.AppDomain.Constants;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -59,15 +60,18 @@ public class AuthController : Controller
 
             _logger.LogInformation("Intento de login para usuario: {Username}", username);
 
-            // Validar campos requeridos
-            if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
+            // Ambientes de pruebas (DEV, TEST, QA): sin captcha ni clave. Cualquier otro valor se trata como produccion.
+            var esPruebas = AmbienteInstancia.EsPruebas(instancia);
+
+            // Validar campos requeridos (la clave no es obligatoria en pruebas)
+            if (string.IsNullOrEmpty(username) || (!esPruebas && string.IsNullOrEmpty(password)))
             {
                 ViewBag.Error = "Usuario y contraseña son requeridos";
                 return View();
             }
 
-            // Validar CAPTCHA solo en PROD
-            if (instancia == "PROD")
+            // Validar CAPTCHA fuera de los ambientes de pruebas
+            if (!esPruebas)
             {
                 if (string.IsNullOrEmpty(captchaAnswer) ||
                     !captchaAnswer.Equals(captchaExpected, StringComparison.OrdinalIgnoreCase))
@@ -77,10 +81,10 @@ public class AuthController : Controller
                 }
             }
 
-            // En PROD validar credenciales con BCrypt, en otros entornos solo verificar que el usuario exista
-            var usuario = instancia == "PROD"
-                ? await _usuarioService.ValidarCredencialesAsync(username, password)
-                : await _usuarioService.GetUsuarioByLoginAsync(username);
+            // Fuera de los ambientes de pruebas validar credenciales con BCrypt; en pruebas solo verificar que el usuario exista
+            var usuario = esPruebas
+                ? await _usuarioService.GetUsuarioByLoginAsync(username)
+                : await _usuarioService.ValidarCredencialesAsync(username, password);
 
             if (usuario == null)
             {

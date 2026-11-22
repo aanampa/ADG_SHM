@@ -118,6 +118,8 @@ public class DetalleFacturaViewModel
     public decimal? MtoDescuento { get; set; }
     public decimal? MtoSubtotal { get; set; }
     public decimal? MtoIgv { get; set; }
+    /// <summary>Retencion de 4ta categoria (impuesto a la renta). Solo aplica a recibos por honorarios (tipo 22).</summary>
+    public decimal? MtoRenta { get; set; }
     public decimal? MtoTotal { get; set; }
     public string? TipoComprobante { get; set; }
     public string? Serie { get; set; }
