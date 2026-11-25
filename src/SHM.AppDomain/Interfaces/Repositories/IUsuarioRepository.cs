@@ -78,6 +78,12 @@ public interface IUsuarioRepository
     Task<bool> ClearTokenRecuperacionAsync(int idUsuario);
 
     /// <summary>
+    /// Primera activacion del acceso de un usuario creado por carga masiva: quita el flag de clave temporal y
+    /// marca la fecha de activacion. Solo actua si ya se le envio el correo de bienvenida y aun no se activo.
+    /// </summary>
+    Task<bool> ActivarAccesoBienvenidaAsync(int idUsuario);
+
+    /// <summary>
     /// Obtiene las opciones de menu disponibles para un usuario segun su login.
     /// </summary>
     Task<IEnumerable<OpcionMenuDTO>> GetMenuByLoginAsync(string login);

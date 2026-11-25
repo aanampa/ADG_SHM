@@ -820,13 +820,18 @@ public class EmailService : IEmailService
         string razonSocial,
         string? ruc,
         List<SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto> facturas,
-        int idEntidadMedica)
+        int idEntidadMedica,
+        string? notaPrueba = null)
     {
         if (toRecipients.Count == 0 || facturas.Count == 0) return false;
 
         var subject = facturas.Count == 1
             ? $"Pago de factura {EtiquetaComprobante(facturas[0], incluirTipo: false)}"
             : $"Pago de {facturas.Count} facturas - {razonSocial}";
+
+        // Ambiente de pruebas: el asunto lo indica y el cuerpo explica a quien habria llegado
+        if (!string.IsNullOrWhiteSpace(notaPrueba))
+            subject = "[PRUEBA] " + subject;
 
         try
         {
@@ -839,16 +844,24 @@ public class EmailService : IEmailService
 
             var plural = facturas.Count > 1;
             var body = await File.ReadAllTextAsync(templatePath);
-            body = body.Replace("{{TITULO}}", plural ? "Pago de Facturas Realizado" : "Pago de Factura Realizado")
+            body = body.Replace("{{TITULO}}", plural ? "Sus facturas han sido pagadas" : "Su factura ha sido pagada")
                        .Replace("{{NOMBRE_DESTINATARIO}}", WebUtility.HtmlEncode(razonSocial))
                        .Replace("{{INTRO}}", plural
-                           ? "Le informamos que se ha realizado el pago de los siguientes comprobantes"
-                           : "Le informamos que se ha realizado el pago del siguiente comprobante")
+                           ? "Le informamos que los siguientes comprobantes han sido pagados"
+                           : "Le informamos que el siguiente comprobante ha sido pagado")
                        .Replace("{{RUC_TEXTO}}", string.IsNullOrWhiteSpace(ruc) ? "" : $" (RUC <strong>{WebUtility.HtmlEncode(ruc)}</strong>)")
-                       .Replace("{{COMPROBANTES}}", string.Concat(facturas.Select(ConstruirBloquePago)))
-                       .Replace("{{TOTAL}}", ConstruirTotalPagado(facturas))
+                       .Replace("{{COMPROBANTES}}", plural ? ConstruirTablaPagos(facturas) : ConstruirBloquePago(facturas[0]))
                        .Replace("{{URL_SISTEMA}}", _configuration["AppSettings:UrlPortalCompaniaMedica"] ?? "")
                        .Replace("{{ANIO}}", DateTime.Now.Year.ToString());
+
+            if (!string.IsNullOrWhiteSpace(notaPrueba))
+            {
+                var aviso = "<div style=\"background-color:#fff3cd;border:1px solid #ffe69c;color:#664d03;padding:10px 14px;font-family:Arial,sans-serif;font-size:13px;\">" +
+                            WebUtility.HtmlEncode(notaPrueba) + "</div>";
+                var posBody = body.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+                var posCierre = posBody >= 0 ? body.IndexOf('>', posBody) : -1;
+                body = posCierre >= 0 ? body.Insert(posCierre + 1, aviso) : aviso + body;
+            }
 
             await EnviarEmailMultipleConLogAsync(
                 toRecipients, ccRecipients, subject, body,
@@ -864,6 +877,83 @@ public class EmailService : IEmailService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error al enviar email de pago de factura. Entidad: {IdEntidad}", idEntidadMedica);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Correo de bienvenida de una compania cargada masivamente, con un enlace para crear su contrasena.
+    /// El enlace lleva al Portal de Compañias (RestablecerClave) con el token de recuperacion del usuario.
+    /// Si notaPrueba tiene texto (ambiente de pruebas) el asunto lleva [PRUEBA] y el cuerpo una franja con la nota.
+    ///
+    /// <author>ADG Antonio</author>
+    /// <created>2026-11-22</created>
+    /// </summary>
+    public async Task<bool> EnviarEmailBienvenidaAccesoAsync(
+        string emailDestino,
+        string nombreUsuario,
+        string razonSocial,
+        string loginUsuario,
+        string token,
+        int diasVigencia,
+        DateTime fechaVence,
+        int idUsuario,
+        int idEntidadMedica,
+        string? notaPrueba = null)
+    {
+        var subject = "Bienvenido al Portal de Honorarios - San Pablo";
+        if (!string.IsNullOrWhiteSpace(notaPrueba))
+            subject = "[PRUEBA] " + subject;
+
+        try
+        {
+            var templatePath = ObtenerRutaPlantilla("Bienvenida.html");
+            if (!File.Exists(templatePath))
+            {
+                _logger.LogError("No se encontro la plantilla de email: {TemplatePath}", templatePath);
+                return false;
+            }
+
+            var urlPortal = (_configuration["AppSettings:UrlPortalCompaniaMedica"] ?? string.Empty).TrimEnd('/');
+            var urlCrearClave = $"{urlPortal}/Auth/RestablecerClave?token={Uri.EscapeDataString(token)}";
+
+            var body = (await File.ReadAllTextAsync(templatePath))
+                .Replace("{{NOMBRE_USUARIO}}", WebUtility.HtmlEncode(nombreUsuario))
+                .Replace("{{RAZON_SOCIAL}}", WebUtility.HtmlEncode(razonSocial))
+                .Replace("{{LOGIN_USUARIO}}", WebUtility.HtmlEncode(loginUsuario))
+                .Replace("{{URL_CREAR_CLAVE}}", urlCrearClave)
+                .Replace("{{DIAS_VIGENCIA}}", diasVigencia.ToString())
+                .Replace("{{FECHA_VENCE}}", fechaVence.ToString("dd/MM/yyyy"))
+                .Replace("{{ANIO}}", DateTime.Now.Year.ToString());
+
+            if (!string.IsNullOrWhiteSpace(notaPrueba))
+            {
+                var aviso = "<div style=\"background-color:#fff3cd;border:1px solid #ffe69c;color:#664d03;padding:10px 14px;font-family:Arial,sans-serif;font-size:13px;\">" +
+                            WebUtility.HtmlEncode(notaPrueba) + "</div>";
+                var posBody = body.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+                var posCierre = posBody >= 0 ? body.IndexOf('>', posBody) : -1;
+                body = posCierre >= 0 ? body.Insert(posCierre + 1, aviso) : aviso + body;
+            }
+
+            await EnviarEmailConLogAsync(
+                toEmail: emailDestino,
+                nombreDestino: nombreUsuario,
+                subject: subject,
+                body: body,
+                tipoEmail: "BIENVENIDA_ACCESO",
+                isHtml: true,
+                idUsuario: idUsuario,
+                idEntidadMedica: idEntidadMedica,
+                entidadReferencia: "SHM_SEG_USUARIO",
+                idReferencia: idUsuario);
+
+            _logger.LogInformation("Email BIENVENIDA_ACCESO enviado. Usuario {IdUsuario}, entidad {IdEntidad}, destino {Email}",
+                idUsuario, idEntidadMedica, emailDestino);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error al enviar el email de bienvenida. Usuario {IdUsuario}", idUsuario);
             return false;
         }
     }
@@ -899,6 +989,112 @@ public class EmailService : IEmailService
         }
     }
 
+    /// <summary>
+    /// Avisa a Honorarios Medicos que una compania medica envio una factura o recibo.
+    /// En ambientes distintos de PROD el correo va a AppSettings:EmailsDemo con asunto [PRUEBA].
+    ///
+    /// <author>ADG Antonio</author>
+    /// <created>2026-11-24</created>
+    /// </summary>
+    public async Task<bool> EnviarEmailFacturaRecibidaAsync(
+        string destinatarios,
+        string razonSocial,
+        string? ruc,
+        string? tipoComprobante,
+        string? serie,
+        string? numero,
+        DateTime? fechaEmision,
+        string? numeroProduccion,
+        string? nombreSede,
+        string? guidProduccion,
+        int idEntidadMedica,
+        int idProduccion)
+    {
+        static List<string> Separar(string? lista) => (lista ?? string.Empty)
+            .Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(c => c.Contains('@'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var correos = Separar(destinatarios);
+        if (correos.Count == 0) return false;
+
+        // Ambiente de pruebas: todo va a los correos demo
+        var esProd = string.Equals(_configuration["AppSettings:InstanceName"]?.Trim(), "PROD", StringComparison.OrdinalIgnoreCase);
+        string? notaPrueba = null;
+        if (!esProd)
+        {
+            var demo = Separar(_configuration["AppSettings:EmailsDemo"]);
+            if (demo.Count == 0)
+            {
+                _logger.LogWarning("Aviso de factura recibida omitido: ambiente {Instancia} sin AppSettings:EmailsDemo",
+                    _configuration["AppSettings:InstanceName"]);
+                return false;
+            }
+            notaPrueba = $"Ambiente de pruebas ({_configuration["AppSettings:InstanceName"]}). Este aviso habría llegado a: {string.Join("; ", correos)}";
+            correos = demo;
+        }
+
+        var numeroFmt = (numero ?? string.Empty).Trim();
+        if (numeroFmt.Length > 0) numeroFmt = numeroFmt.TrimStart('0').PadLeft(7, '0');
+        var serieNumero = $"{serie?.Trim()}-{numeroFmt}";
+        var comprobante = $"{TipoComprobanteTexto(tipoComprobante)} {serieNumero}";
+
+        var subject = $"Factura recibida - {razonSocial} - {serieNumero}";
+        if (notaPrueba != null) subject = "[PRUEBA] " + subject;
+
+        try
+        {
+            var templatePath = ObtenerRutaPlantilla("FacturaRecibida.html");
+            if (!File.Exists(templatePath))
+            {
+                _logger.LogError("No se encontro la plantilla de email: {TemplatePath}", templatePath);
+                return false;
+            }
+
+            var urlAdmin = (_configuration["AppSettings:UrlPortalAdministrativo"] ?? string.Empty).TrimEnd('/');
+            var urlDetalle = string.IsNullOrWhiteSpace(guidProduccion) ? urlAdmin : $"{urlAdmin}/Produccion/Detalle/{guidProduccion}";
+            var produccion = string.Join(" · ", new[] { numeroProduccion, nombreSede }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+            var body = (await File.ReadAllTextAsync(templatePath))
+                .Replace("{{RAZON_SOCIAL}}", WebUtility.HtmlEncode(razonSocial))
+                .Replace("{{RUC_TEXTO}}", string.IsNullOrWhiteSpace(ruc) ? "" : $" (RUC <strong>{WebUtility.HtmlEncode(ruc)}</strong>)")
+                .Replace("{{COMPROBANTE}}", WebUtility.HtmlEncode(comprobante))
+                .Replace("{{FECHA_EMISION}}", fechaEmision.HasValue ? fechaEmision.Value.ToString("dd/MM/yyyy") : "-")
+                .Replace("{{PRODUCCION}}", WebUtility.HtmlEncode(produccion.Length > 0 ? produccion : "-"))
+                .Replace("{{FECHA_ENVIO}}", DateTime.Now.ToString("dd/MM/yyyy HH:mm"))
+                .Replace("{{URL_DETALLE}}", urlDetalle)
+                .Replace("{{ANIO}}", DateTime.Now.Year.ToString());
+
+            if (notaPrueba != null)
+            {
+                var aviso = "<div style=\"background-color:#fff3cd;border:1px solid #ffe69c;color:#664d03;padding:10px 14px;font-family:Arial,sans-serif;font-size:13px;\">" +
+                            WebUtility.HtmlEncode(notaPrueba) + "</div>";
+                var posBody = body.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+                var posCierre = posBody >= 0 ? body.IndexOf('>', posBody) : -1;
+                body = posCierre >= 0 ? body.Insert(posCierre + 1, aviso) : aviso + body;
+            }
+
+            await EnviarEmailMultipleConLogAsync(
+                correos.Select(c => (Email: c, Nombre: c)).ToList(),
+                new List<(string Email, string Nombre)>(),
+                subject, body,
+                tipoEmail: "FACTURA_RECIBIDA",
+                idEntidadMedica: idEntidadMedica,
+                entidadReferencia: "SHM_PRODUCCION",
+                idReferencia: idProduccion);
+
+            _logger.LogInformation("Email FACTURA_RECIBIDA enviado. Produccion: {IdProduccion}, Comprobante: {Comprobante}, Destinatarios: {N}",
+                idProduccion, comprobante, correos.Count);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error al enviar el aviso de factura recibida. Produccion: {IdProduccion}", idProduccion);
+            return false;
+        }
+    }
+
     private static string TipoComprobanteTexto(string? tipo) => tipo?.Trim() switch
     {
         "1" => "Factura",
@@ -914,92 +1110,82 @@ public class EmailService : IEmailService
         return incluirTipo ? $"{TipoComprobanteTexto(f.TipoComprobante)} {serieNumero}" : serieNumero;
     }
 
-    private static string SimboloMoneda(string? moneda) => moneda?.Trim().ToUpperInvariant() == "USD" ? "US$" : "S/";
+    private static string FilaPago(string etiqueta, string valor, bool ultima = false)
+        => "<tr><td style=\"padding: 8px 15px; color: #777; width: 46%;" + (ultima ? "" : " border-bottom: 1px solid #f0f0f0;") + "\">" + WebUtility.HtmlEncode(etiqueta) + "</td>" +
+           "<td style=\"padding: 8px 15px;" + (ultima ? "" : " border-bottom: 1px solid #f0f0f0;") + "\">" + WebUtility.HtmlEncode(valor) + "</td></tr>";
 
-    private static string Monto(decimal valor, string? moneda)
-        => $"{SimboloMoneda(moneda)} {valor.ToString("N2", System.Globalization.CultureInfo.InvariantCulture)}";
-
-    private static string FilaPago(string etiqueta, string valor, bool negrita = false)
-        => "<tr><td style=\"padding: 8px 15px; color: #777; width: 46%; border-bottom: 1px solid #f0f0f0;\">" + WebUtility.HtmlEncode(etiqueta) + "</td>" +
-           "<td style=\"padding: 8px 15px; border-bottom: 1px solid #f0f0f0;" + (negrita ? " font-weight: 600;" : "") + "\">" + WebUtility.HtmlEncode(valor) + "</td></tr>";
+    private const string EtiquetaPagada =
+        "<span style=\"background-color: #28a745; color: #ffffff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 10px;\">PAGADA</span>";
 
     /// <summary>
-    /// Bloque HTML de una factura pagada. Solo muestra los datos que tiene (nada en blanco).
+    /// Tarjeta HTML de una factura pagada (correo de un solo comprobante).
+    /// No muestra importes (decision del cliente, 2026-11-24). La version con importes esta guardada en
+    /// docs/requerimientos/06_notificacion_pago/version_con_importes/.
+    /// Solo muestra los datos que tiene (nada en blanco).
     /// </summary>
     private static string ConstruirBloquePago(SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto f)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        var esRecibo = f.TipoComprobante?.Trim() == "22";
-        var sb = new System.Text.StringBuilder();
+        var filas = new List<(string Etiqueta, string Valor)>();
 
+        if (f.FechaEmision.HasValue) filas.Add(("Fecha de emisión", f.FechaEmision.Value.ToString("dd/MM/yyyy", inv)));
+
+        var produccion = string.Join(" · ", new[] { f.NumeroProduccion, f.NombreSede }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        if (produccion.Length > 0) filas.Add(("Producción", produccion));
+
+        if (f.PagoFecha.HasValue) filas.Add(("Fecha de pago", f.PagoFecha.Value.ToString("dd/MM/yyyy", inv)));
+
+        var sb = new System.Text.StringBuilder();
         sb.Append("<div style=\"border: 1px solid #e8e0ea; border-radius: 8px; overflow: hidden; margin: 0 0 18px 0;\">");
         sb.Append("<div style=\"background-color: #f8f4f9; padding: 10px 15px; border-bottom: 1px solid #e8e0ea;\">");
         sb.Append("<table style=\"width:100%; border-collapse: collapse;\"><tr>");
         sb.Append("<td style=\"font-weight: 700; color: #5d1665; font-size: 15px;\">").Append(WebUtility.HtmlEncode(EtiquetaComprobante(f, incluirTipo: true))).Append("</td>");
-        sb.Append("<td style=\"text-align: right;\"><span style=\"background-color: #28a745; color: #ffffff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 10px;\">PAGADA</span></td>");
+        sb.Append("<td style=\"text-align: right;\">").Append(EtiquetaPagada).Append("</td>");
         sb.Append("</tr></table></div>");
-        sb.Append("<table style=\"width: 100%; border-collapse: collapse; font-size: 14px;\">");
 
-        if (f.FechaEmision.HasValue) sb.Append(FilaPago("Fecha de emisión", f.FechaEmision.Value.ToString("dd/MM/yyyy", inv)));
-
-        var produccion = string.Join(" · ", new[] { f.NumeroProduccion, f.NombreSede }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        if (produccion.Length > 0) sb.Append(FilaPago("Producción", produccion));
-
-        if (f.MtoSubtotal.HasValue) sb.Append(FilaPago("Subtotal", Monto(f.MtoSubtotal.Value, f.Moneda)));
-        if (!esRecibo && f.MtoIgv.HasValue && f.MtoIgv.Value != 0) sb.Append(FilaPago("IGV", Monto(f.MtoIgv.Value, f.Moneda)));
-        if (esRecibo && f.MtoRenta.HasValue && f.MtoRenta.Value != 0) sb.Append(FilaPago("Retención de renta", Monto(f.MtoRenta.Value, f.Moneda)));
-        if (f.MtoTotal.HasValue) sb.Append(FilaPago("Importe total", Monto(f.MtoTotal.Value, f.Moneda), negrita: true));
-
-        if (f.MtoDetraccion.HasValue && f.MtoDetraccion.Value != 0)
+        if (filas.Count > 0)
         {
-            var porc = f.PorcDetraccion.HasValue && f.PorcDetraccion.Value != 0
-                ? $" ({f.PorcDetraccion.Value.ToString("0.##", inv)}%)" : "";
-            sb.Append(FilaPago("Detracción" + porc, Monto(f.MtoDetraccion.Value, f.Moneda)));
+            sb.Append("<table style=\"width: 100%; border-collapse: collapse; font-size: 14px;\">");
+            for (var i = 0; i < filas.Count; i++)
+                sb.Append(FilaPago(filas[i].Etiqueta, filas[i].Valor, ultima: i == filas.Count - 1));
+            sb.Append("</table>");
         }
 
-        if (f.PagoFecha.HasValue) sb.Append(FilaPago("Fecha de pago", f.PagoFecha.Value.ToString("dd/MM/yyyy", inv)));
-
-        var bancoCuenta = string.Join(" · ", new[] { f.PagoBanco, f.PagoCuentaDeposito }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        if (bancoCuenta.Length > 0) sb.Append(FilaPago("Banco / Cuenta de depósito", bancoCuenta));
-
-        if (!string.IsNullOrWhiteSpace(f.PagoNumeroOperacion)) sb.Append(FilaPago("N° de operación", f.PagoNumeroOperacion!.Trim()));
-
-        if (f.PagoMontoPagado.HasValue)
-        {
-            sb.Append("<tr><td style=\"padding: 10px 15px; color: #155724; font-weight: 700; background-color: #eaf6ec;\">Monto pagado</td>");
-            sb.Append("<td style=\"padding: 10px 15px; color: #155724; font-weight: 700; background-color: #eaf6ec;\">")
-              .Append(WebUtility.HtmlEncode(Monto(f.PagoMontoPagado.Value, f.Moneda))).Append("</td></tr>");
-        }
-
-        sb.Append("</table></div>");
+        sb.Append("</div>");
         return sb.ToString();
     }
 
     /// <summary>
-    /// Total pagado (solo si hay mas de un comprobante), un total por moneda.
+    /// Tabla compacta de comprobantes pagados (correo de varios comprobantes): comprobante, fecha de pago y estado.
+    /// No muestra importes.
     /// </summary>
-    private static string ConstruirTotalPagado(List<SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto> facturas)
+    private static string ConstruirTablaPagos(List<SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto> facturas)
     {
-        if (facturas.Count < 2) return string.Empty;
-
-        var porMoneda = facturas
-            .Where(f => f.PagoMontoPagado.HasValue)
-            .GroupBy(f => SimboloMoneda(f.Moneda))
-            .Select(g => (Simbolo: g.Key, Total: g.Sum(f => f.PagoMontoPagado!.Value), Cantidad: g.Count()))
-            .ToList();
-        if (porMoneda.Count == 0) return string.Empty;
-
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
         var sb = new System.Text.StringBuilder();
-        sb.Append("<table style=\"width: 100%; border-collapse: collapse; margin: 5px 0 20px 0;\">");
-        foreach (var (simbolo, total, cantidad) in porMoneda)
+
+        sb.Append("<div style=\"border: 1px solid #e8e0ea; border-radius: 8px; overflow: hidden; margin: 0 0 12px 0;\">");
+        sb.Append("<table style=\"width:100%; border-collapse: collapse; font-size: 14px;\">");
+        sb.Append("<tr style=\"background-color: #f8f4f9;\">");
+        sb.Append("<th style=\"padding: 10px 15px; text-align: left; color: #5d1665; border-bottom: 1px solid #e8e0ea;\">Comprobante</th>");
+        sb.Append("<th style=\"padding: 10px 15px; text-align: left; color: #5d1665; border-bottom: 1px solid #e8e0ea;\">Fecha de pago</th>");
+        sb.Append("<th style=\"padding: 10px 15px; text-align: right; color: #5d1665; border-bottom: 1px solid #e8e0ea;\">Estado</th>");
+        sb.Append("</tr>");
+
+        for (var i = 0; i < facturas.Count; i++)
         {
-            sb.Append("<tr><td style=\"padding: 12px 15px; background-color: #5d1665; color: #ffffff; font-weight: 600; border-radius: 8px 0 0 8px;\">")
-              .Append($"Total pagado ({cantidad} comprobante{(cantidad > 1 ? "s" : "")})</td>")
-              .Append("<td style=\"padding: 12px 15px; background-color: #5d1665; color: #ffffff; font-weight: 700; text-align: right; border-radius: 0 8px 8px 0;\">")
-              .Append(WebUtility.HtmlEncode($"{simbolo} {total.ToString("N2", System.Globalization.CultureInfo.InvariantCulture)}"))
-              .Append("</td></tr>");
+            var f = facturas[i];
+            var borde = i == facturas.Count - 1 ? "" : " border-bottom: 1px solid #f0f0f0;";
+            sb.Append("<tr>");
+            sb.Append("<td style=\"padding: 9px 15px; font-weight: 600;").Append(borde).Append("\">")
+              .Append(WebUtility.HtmlEncode(EtiquetaComprobante(f, incluirTipo: true))).Append("</td>");
+            sb.Append("<td style=\"padding: 9px 15px;").Append(borde).Append("\">")
+              .Append(f.PagoFecha.HasValue ? f.PagoFecha.Value.ToString("dd/MM/yyyy", inv) : "-").Append("</td>");
+            sb.Append("<td style=\"padding: 9px 15px; text-align: right;").Append(borde).Append("\">").Append(EtiquetaPagada).Append("</td>");
+            sb.Append("</tr>");
         }
-        sb.Append("</table>");
+
+        sb.Append("</table></div>");
         return sb.ToString();
     }
 
@@ -1033,7 +1219,7 @@ public class EmailService : IEmailService
     <meta name='viewport' content='width=device-width, initial-scale=1.0'>
 </head>
 <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;'>
-    <div style='background: linear-gradient(135deg, #5a1160 0%, #f26522 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;'>
+    <div style='background-color: #5a1160; background-image: linear-gradient(135deg, #5a1160 0%, #f26522 100%); padding: 30px; text-align: center; border-radius: 10px 10px 0 0;'>
         <h1 style='color: white; margin: 0; font-size: 24px;'>Portal de Honorarios Médicos</h1>
     </div>
 
@@ -1047,9 +1233,9 @@ public class EmailService : IEmailService
         <p>Haz clic en el siguiente botón para crear una nueva contraseña:</p>
 
         <div style='text-align: center; margin: 30px 0;'>
-            <a href='{resetUrl}' style='background: linear-gradient(135deg, #5a1160 0%, #f26522 100%); color: white; padding: 15px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;'>
+            <table role='presentation' cellspacing='0' cellpadding='0' border='0' align='center' style='margin: 0 auto;'><tr><td align='center' bgcolor='#5a1160' style='background-color: #5a1160; border-radius: 5px; padding: 15px 30px;'><a href='{resetUrl}' target='_blank' style='color: #ffffff; font-family: Arial, sans-serif; font-weight: bold; text-decoration: none; display: inline-block;'><font color='#ffffff'>
                 Restablecer Contraseña
-            </a>
+            </font></a></td></tr></table>
         </div>
 
         <p style='color: #666; font-size: 14px;'>

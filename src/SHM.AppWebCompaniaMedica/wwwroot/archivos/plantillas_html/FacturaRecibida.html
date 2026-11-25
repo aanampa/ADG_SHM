@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Factura recibida</title>
+</head>
+<body style="font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.6; color: #333333; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f5f5f5;">
+
+    <div style="background-color: #ffffff; margin: 20px; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+
+        <!-- Header -->
+        <div style="background-color: #5d1665; background-image: linear-gradient(135deg, #5d1665 0%, #8b2472 100%); padding: 30px 20px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">Honorarios Médicos</h1>
+            <p style="color: rgba(255, 255, 255, 0.9); margin: 10px 0 0 0; font-size: 14px;">Grupo San Pablo</p>
+        </div>
+
+        <div style="padding: 35px 15px;">
+
+            <h2 style="color: #5d1665; margin: 0 0 20px 0; text-align: center; font-size: 22px; font-weight: 600;">Se recibió un comprobante</h2>
+
+            <p style="margin: 0 0 20px 0; color: #555555; font-size: 15px;">
+                La compañía médica <strong style="color: #5d1665;">{{RAZON_SOCIAL}}</strong>{{RUC_TEXTO}} envió el siguiente comprobante y está pendiente de su revisión:
+            </p>
+
+            <div style="border: 1px solid #e8e0ea; border-radius: 8px; overflow: hidden; margin: 0 0 18px 0;">
+                <div style="background-color: #f8f4f9; padding: 10px 15px; border-bottom: 1px solid #e8e0ea;">
+                    <table style="width:100%; border-collapse: collapse;"><tr>
+                        <td style="font-weight: 700; color: #5d1665; font-size: 15px;">{{COMPROBANTE}}</td>
+                        <td style="text-align: right;"><span style="background-color: #f26522; color: #ffffff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 10px;">ENVIADA</span></td>
+                    </tr></table>
+                </div>
+                <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                    <tr><td style="padding: 8px 15px; color: #777; width: 46%; border-bottom: 1px solid #f0f0f0;">Fecha de emisión</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">{{FECHA_EMISION}}</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; width: 46%; border-bottom: 1px solid #f0f0f0;">Producción</td><td style="padding: 8px 15px; border-bottom: 1px solid #f0f0f0;">{{PRODUCCION}}</td></tr>
+                    <tr><td style="padding: 8px 15px; color: #777; width: 46%;">Enviado el</td><td style="padding: 8px 15px;">{{FECHA_ENVIO}}</td></tr>
+                </table>
+            </div>
+
+            <div style="text-align: center; margin: 25px 0 10px 0;">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 0 auto;"><tr><td align="center" bgcolor="#5d1665" style="background-color: #5d1665; border-radius: 8px; padding: 16px 40px;"><a href="{{URL_DETALLE}}" target="_blank" style="color: #ffffff; font-family: Arial, sans-serif; font-size: 16px; font-weight: bold; text-decoration: none; display: inline-block;"><font color="#ffffff">Revisar en el Portal</font></a></td></tr></table>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div style="background-color: #f8f8f8; padding: 15px 30px; text-align: center; border-top: 1px solid #eeeeee;">
+            <p style="margin: 0 0 10px 0; color: #888888; font-size: 12px;">Este es un correo automático, por favor no respondas a este mensaje.</p>
+            <p style="margin: 0; color: #aaaaaa; font-size: 11px;">© {{ANIO}} Grupo San Pablo. Todos los derechos reservados.</p>
+        </div>
+    </div>
+
+    <div style="text-align: center; padding: 20px;">
+        <p style="margin: 0; color: #999999; font-size: 11px;">Sistema de Honorarios Médicos - Portal Web</p>
+    </div>
+</body>
+</html>

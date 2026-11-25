@@ -33,6 +33,11 @@ public interface ISapApiService
     Task<List<SapAcreedorCuentaBancariaDto>> GetCuentasBancariasByAcreedorAsync(string codAcreedor);
 
     /// <summary>
+    /// Igual que GetCuentasBancariasByAcreedorAsync, pero distingue "SAP no tiene cuentas" de una falla real.
+    /// </summary>
+    Task<SHM.AppDomain.DTOs.SapApi.SapConsultaCuentasResultado> ConsultarCuentasBancariasAcreedorAsync(string codAcreedor);
+
+    /// <summary>
     /// Obtiene el estado de pago de un comprobante desde SAP (DatosFacturaSet).
     /// Aplica las transformaciones de codigo interno a codigo SAP:
     /// TipoComprobante: "1"→"H1", "22"→"H2".
@@ -45,7 +50,19 @@ public interface ISapApiService
         string tipoComprobante,
         string serie,
         string numeroComprobante,
-        DateTime fechaEmision);
+        DateTime fechaEmision,
+        int? idProduccion = null);
+
+    /// <summary>
+    /// Igual que GetDatosFacturaAsync, pero distingue "SAP respondio que no hay datos" de una falla real.
+    /// </summary>
+    Task<SHM.AppDomain.DTOs.SapApi.SapConsultaFacturaResultado> ConsultarDatosFacturaAsync(
+        string codigoAcreedor,
+        string tipoComprobante,
+        string serie,
+        string numeroComprobante,
+        DateTime fechaEmision,
+        int? idProduccion = null);
 
     /// <summary>
     /// Libera pagos en SAP (LIBERA_PAGO_CABSet): obtiene el token CSRF y envia la orden

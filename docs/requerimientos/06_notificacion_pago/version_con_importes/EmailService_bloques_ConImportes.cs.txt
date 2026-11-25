@@ -1,0 +1,101 @@
+        "1" => "Factura",
+        "22" => "Recibo por honorarios",
+        _ => "Comprobante"
+    };
+
+    private static string EtiquetaComprobante(SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto f, bool incluirTipo)
+    {
+        var numero = (f.Numero ?? string.Empty).Trim();
+        if (numero.Length > 0) numero = numero.TrimStart('0').PadLeft(7, '0');
+        var serieNumero = $"{f.Serie?.Trim()}-{numero}";
+        return incluirTipo ? $"{TipoComprobanteTexto(f.TipoComprobante)} {serieNumero}" : serieNumero;
+    }
+
+    private static string SimboloMoneda(string? moneda) => moneda?.Trim().ToUpperInvariant() == "USD" ? "US$" : "S/";
+
+    private static string Monto(decimal valor, string? moneda)
+        => $"{SimboloMoneda(moneda)} {valor.ToString("N2", System.Globalization.CultureInfo.InvariantCulture)}";
+
+    private static string FilaPago(string etiqueta, string valor, bool negrita = false)
+        => "<tr><td style=\"padding: 8px 15px; color: #777; width: 46%; border-bottom: 1px solid #f0f0f0;\">" + WebUtility.HtmlEncode(etiqueta) + "</td>" +
+           "<td style=\"padding: 8px 15px; border-bottom: 1px solid #f0f0f0;" + (negrita ? " font-weight: 600;" : "") + "\">" + WebUtility.HtmlEncode(valor) + "</td></tr>";
+
+    /// <summary>
+    /// Bloque HTML de una factura pagada. Solo muestra los datos que tiene (nada en blanco).
+    /// </summary>
+    private static string ConstruirBloquePago(SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto f)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var esRecibo = f.TipoComprobante?.Trim() == "22";
+        var sb = new System.Text.StringBuilder();
+
+        sb.Append("<div style=\"border: 1px solid #e8e0ea; border-radius: 8px; overflow: hidden; margin: 0 0 18px 0;\">");
+        sb.Append("<div style=\"background-color: #f8f4f9; padding: 10px 15px; border-bottom: 1px solid #e8e0ea;\">");
+        sb.Append("<table style=\"width:100%; border-collapse: collapse;\"><tr>");
+        sb.Append("<td style=\"font-weight: 700; color: #5d1665; font-size: 15px;\">").Append(WebUtility.HtmlEncode(EtiquetaComprobante(f, incluirTipo: true))).Append("</td>");
+        sb.Append("<td style=\"text-align: right;\"><span style=\"background-color: #28a745; color: #ffffff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 10px;\">PAGADA</span></td>");
+        sb.Append("</tr></table></div>");
+        sb.Append("<table style=\"width: 100%; border-collapse: collapse; font-size: 14px;\">");
+
+        if (f.FechaEmision.HasValue) sb.Append(FilaPago("Fecha de emisión", f.FechaEmision.Value.ToString("dd/MM/yyyy", inv)));
+
+        var produccion = string.Join(" · ", new[] { f.NumeroProduccion, f.NombreSede }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        if (produccion.Length > 0) sb.Append(FilaPago("Producción", produccion));
+
+        if (f.MtoSubtotal.HasValue) sb.Append(FilaPago("Subtotal", Monto(f.MtoSubtotal.Value, f.Moneda)));
+        if (!esRecibo && f.MtoIgv.HasValue && f.MtoIgv.Value != 0) sb.Append(FilaPago("IGV", Monto(f.MtoIgv.Value, f.Moneda)));
+        if (esRecibo && f.MtoRenta.HasValue && f.MtoRenta.Value != 0) sb.Append(FilaPago("Retención de renta", Monto(f.MtoRenta.Value, f.Moneda)));
+        if (f.MtoTotal.HasValue) sb.Append(FilaPago("Importe total", Monto(f.MtoTotal.Value, f.Moneda), negrita: true));
+
+        if (f.MtoDetraccion.HasValue && f.MtoDetraccion.Value != 0)
+        {
+            var porc = f.PorcDetraccion.HasValue && f.PorcDetraccion.Value != 0
+                ? $" ({f.PorcDetraccion.Value.ToString("0.##", inv)}%)" : "";
+            sb.Append(FilaPago("Detracción" + porc, Monto(f.MtoDetraccion.Value, f.Moneda)));
+        }
+
+        if (f.PagoFecha.HasValue) sb.Append(FilaPago("Fecha de pago", f.PagoFecha.Value.ToString("dd/MM/yyyy", inv)));
+
+        var bancoCuenta = string.Join(" · ", new[] { f.PagoBanco, f.PagoCuentaDeposito }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        if (bancoCuenta.Length > 0) sb.Append(FilaPago("Banco / Cuenta de depósito", bancoCuenta));
+
+        if (!string.IsNullOrWhiteSpace(f.PagoNumeroOperacion)) sb.Append(FilaPago("N° de operación", f.PagoNumeroOperacion!.Trim()));
+
+        if (f.PagoMontoPagado.HasValue)
+        {
+            sb.Append("<tr><td style=\"padding: 10px 15px; color: #155724; font-weight: 700; background-color: #eaf6ec;\">Monto pagado</td>");
+            sb.Append("<td style=\"padding: 10px 15px; color: #155724; font-weight: 700; background-color: #eaf6ec;\">")
+              .Append(WebUtility.HtmlEncode(Monto(f.PagoMontoPagado.Value, f.Moneda))).Append("</td></tr>");
+        }
+
+        sb.Append("</table></div>");
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Total pagado (solo si hay mas de un comprobante), un total por moneda.
+    /// </summary>
+    private static string ConstruirTotalPagado(List<SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto> facturas)
+    {
+        if (facturas.Count < 2) return string.Empty;
+
+        var porMoneda = facturas
+            .Where(f => f.PagoMontoPagado.HasValue)
+            .GroupBy(f => SimboloMoneda(f.Moneda))
+            .Select(g => (Simbolo: g.Key, Total: g.Sum(f => f.PagoMontoPagado!.Value), Cantidad: g.Count()))
+            .ToList();
+        if (porMoneda.Count == 0) return string.Empty;
+
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<table style=\"width: 100%; border-collapse: collapse; margin: 5px 0 20px 0;\">");
+        foreach (var (simbolo, total, cantidad) in porMoneda)
+        {
+            sb.Append("<tr><td style=\"padding: 12px 15px; background-color: #5d1665; color: #ffffff; font-weight: 600; border-radius: 8px 0 0 8px;\">")
+              .Append($"Total pagado ({cantidad} comprobante{(cantidad > 1 ? "s" : "")})</td>")
+              .Append("<td style=\"padding: 12px 15px; background-color: #5d1665; color: #ffffff; font-weight: 700; text-align: right; border-radius: 0 8px 8px 0;\">")
+              .Append(WebUtility.HtmlEncode($"{simbolo} {total.ToString("N2", System.Globalization.CultureInfo.InvariantCulture)}"))
+              .Append("</td></tr>");
+        }
+        sb.Append("</table>");
+        return sb.ToString();
+    }

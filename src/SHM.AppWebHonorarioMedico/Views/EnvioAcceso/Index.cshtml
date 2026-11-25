@@ -1,0 +1,338 @@
+@{
+    ViewData["Title"] = "Enviar accesos";
+    var maxPorTanda = (int)(ViewBag.MaxPorTanda ?? 10);
+    var esPruebas = (bool)(ViewBag.EsPruebas ?? false);
+    var instancia = (string)(ViewBag.Instancia ?? "");
+    var demo = (List<string>)(ViewBag.CorreosDemo ?? new List<string>());
+}
+
+<style>
+    .kpi { border-left: 4px solid #5d1665; cursor: pointer; }
+    .kpi .n { font-size: 1.6rem; font-weight: 700; line-height: 1; }
+    .kpi.rojo { border-left-color: #dc3545; } .kpi.gris { border-left-color: #6c757d; }
+    .kpi.verde { border-left-color: #28a745; } .kpi.ambar { border-left-color: #f0ad4e; }
+    .kpi.sel { box-shadow: 0 0 0 2px #5d1665 inset; }
+    .kpi.fija { cursor: default; }
+    .row-sel td { background: #f6eef7; }
+    .row-bloq td { color: #9aa0a6; }
+    .tabla-accesos td, .tabla-accesos th { vertical-align: middle; font-size: .85rem; white-space: nowrap; }
+    .tabla-accesos td.wrap { white-space: normal; min-width: 280px; }
+    .progress { height: 1.4rem; }
+    .progress-bar { background-color: #5d1665; font-weight: 600; }
+    .aviso-demo { background: #fff3cd; border: 1px solid #ffe69c; color: #664d03; border-radius: 6px; padding: .5rem .8rem; font-size: .85rem; }
+    .btn-morado { color: #fff; background-color: #5d1665; border-color: #5d1665; }
+    .btn-morado:hover { color: #fff; background-color: #5a1160; border-color: #5a1160; }
+    .vista { display: none; } .vista.on { display: block; }
+</style>
+
+@Html.AntiForgeryToken()
+
+<div class="wrapper">
+    <div class="content-wrapper">
+
+        <div class="content-header">
+            <div class="container-fluid">
+                <div class="row mb-2">
+                    <div class="col-sm-6">
+                        <h1 class="m-0 titulo-formulario">
+                            <i class="fas fa-paper-plane mr-2"></i>Enviar accesos a las compañías
+                        </h1>
+                    </div>
+                    <div class="col-sm-6">
+                        <ol class="breadcrumb float-sm-right">
+                            <li class="breadcrumb-item"><a href="@Url.Action("Index", "Home")">Inicio</a></li>
+                            <li class="breadcrumb-item active">Enviar accesos</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <section class="content">
+            <div class="container-fluid">
+
+                @if (esPruebas)
+                {
+                    <div class="aviso-demo mb-3">
+                        <i class="fas fa-flask mr-1"></i><strong>Ambiente @instancia.</strong>
+                        Los correos <strong>no se envían a las compañías</strong>:
+                        @if (demo.Count > 0)
+                        {
+                            <span>van a los correos demo (<code>@string.Join(", ", demo)</code>) con asunto [PRUEBA].</span>
+                        }
+                        else
+                        {
+                            <span><strong>no hay correos demo válidos</strong> en <code>AppSettings:EmailsDemo</code>, así que no se enviará nada.</span>
+                        }
+                        Los envíos quedan marcados igual.
+                    </div>
+                }
+
+                <!-- ===================== LISTA ===================== -->
+                <div id="v-lista" class="vista on">
+
+                    <div class="row">
+                        <div class="col-6 col-lg-3"><div class="card kpi mb-2" data-f="PENDIENTE"><div class="card-body py-2"><div class="n" id="kPend">0</div><small class="text-muted">Sin enviar</small></div></div></div>
+                        <div class="col-6 col-lg-3"><div class="card kpi ambar mb-2" data-f="VENCIDO"><div class="card-body py-2"><div class="n" id="kVenc">0</div><small class="text-muted">Enlace vencido</small></div></div></div>
+                        <div class="col-6 col-lg-3"><div class="card kpi verde mb-2" data-f="ENVIADO"><div class="card-body py-2"><div class="n" id="kEnv">0</div><small class="text-muted">Enviado, aún no crea su contraseña</small></div></div></div>
+                        <div class="col-6 col-lg-3"><div class="card kpi gris mb-2" data-f="SIN_CORREO"><div class="card-body py-2"><div class="n" id="kSin">0</div><small class="text-muted">Sin correo (no se puede enviar)</small></div></div></div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title"><i class="fas fa-users mr-1"></i>Compañías cargadas masivamente</h3>
+                            <div class="card-tools">
+                                <span class="text-muted mr-2" style="font-size:.8rem;">Ya activaron su acceso: <strong id="kAct">0</strong> (no aparecen en la lista)</span>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="cargarLista()"><i class="fas fa-sync-alt mr-1"></i>Actualizar</button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-row align-items-end mb-3">
+                                <div class="col-md-2">
+                                    <label class="mb-0" style="font-size:.8rem;">Cargada desde</label>
+                                    <input id="fDesde" type="date" class="form-control form-control-sm">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="mb-0" style="font-size:.8rem;">Cargada hasta</label>
+                                    <input id="fHasta" type="date" class="form-control form-control-sm">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="mb-0" style="font-size:.8rem;">Estado</label>
+                                    <select id="fEstado" class="form-control form-control-sm">
+                                        <option value="">Todos</option>
+                                        <option value="PENDIENTE">Sin enviar</option>
+                                        <option value="VENCIDO">Enlace vencido</option>
+                                        <option value="ENVIADO">Enviado</option>
+                                        <option value="SIN_CORREO">Sin correo</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="mb-0" style="font-size:.8rem;">Buscar</label>
+                                    <input id="fTexto" type="text" class="form-control form-control-sm" placeholder="RUC, razón social o correo">
+                                </div>
+                                <div class="col-md-2">
+                                    <button class="btn btn-sm btn-morado" onclick="cargarLista()"><i class="fas fa-search mr-1"></i>Buscar</button>
+                                    <button class="btn btn-sm btn-outline-secondary" onclick="limpiarFiltros()"><i class="fas fa-eraser mr-1"></i>Limpiar</button>
+                                </div>
+                            </div>
+
+                            <div class="d-flex align-items-center mb-2">
+                                <span style="font-size:.85rem;"><strong id="nSel">0</strong> seleccionada(s) de <strong id="nVis">0</strong> en pantalla</span>
+                                <span class="ml-3"><a href="#" onclick="selEnviables();return false;" style="font-size:.85rem;">Seleccionar todas las enviables</a> ·
+                                    <a href="#" onclick="selNada();return false;" style="font-size:.85rem;">Quitar selección</a></span>
+                                <button id="btnEnviar" class="btn btn-morado btn-sm ml-auto" onclick="confirmarEnvio()" disabled>
+                                    <i class="fas fa-paper-plane mr-1"></i>Enviar a seleccionadas
+                                </button>
+                            </div>
+
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover mb-0 tabla-accesos">
+                                    <thead class="thead-light">
+                                        <tr><th style="width:34px;"><input type="checkbox" id="chkTodos"></th>
+                                            <th>Usuario (RUC)</th><th>Compañía</th><th>Cargada el</th><th>Correo</th><th>Estado</th><th>Detalle</th></tr>
+                                    </thead>
+                                    <tbody id="tbLista"><tr><td colspan="7" class="text-center text-muted py-3">Cargando...</td></tr></tbody>
+                                </table>
+                            </div>
+                            <small class="text-muted">Una compañía cargada en varias sedes aparece una sola vez y recibe un solo correo. Se muestran hasta 2.000 usuarios.</small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===================== AVANCE ===================== -->
+                <div id="v-avance" class="vista">
+                    <div class="card">
+                        <div class="card-header"><h3 class="card-title"><i class="fas fa-spinner fa-spin mr-1"></i>Enviando accesos...</h3></div>
+                        <div class="card-body">
+                            <div class="progress mb-2"><div id="barra" class="progress-bar" style="width:0%">0%</div></div>
+                            <div class="d-flex" style="font-size:.9rem;">
+                                <span>Procesadas <strong id="aProc">0</strong> de <strong id="aTot">0</strong></span>
+                                <span class="ml-4 text-success">Enviadas <strong id="aOk">0</strong></span>
+                                <span class="ml-4 text-danger">Con error <strong id="aErr">0</strong></span>
+                                <span class="ml-auto text-muted" id="aTanda"></span>
+                            </div>
+                            <div class="alert alert-light border mt-3 mb-0" style="font-size:.85rem;">
+                                Se envía en tandas de @maxPorTanda, con una pausa entre correos.
+                                <strong>Puede dejar esta pantalla abierta</strong>: si la cierra o se pierde la sesión, lo ya enviado queda marcado
+                                y al volver se retoma desde donde quedó.
+                            </div>
+                            <button class="btn btn-outline-danger btn-sm mt-3" onclick="detener()"><i class="fas fa-stop mr-1"></i>Detener después de esta tanda</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===================== RESULTADO ===================== -->
+                <div id="v-resultado" class="vista">
+                    <div class="row">
+                        <div class="col-6 col-lg-3"><div class="card kpi fija verde mb-2"><div class="card-body py-2"><div class="n" id="rOk">0</div><small class="text-muted">Enviadas</small></div></div></div>
+                        <div class="col-6 col-lg-3"><div class="card kpi fija rojo mb-2"><div class="card-body py-2"><div class="n" id="rErr">0</div><small class="text-muted">Con error</small></div></div></div>
+                        <div class="col-6 col-lg-3"><div class="card kpi fija gris mb-2"><div class="card-body py-2"><div class="n" id="rOtros">0</div><small class="text-muted">Omitidas (sin correo o ya activas)</small></div></div></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header"><h3 class="card-title"><i class="fas fa-clipboard-check mr-1"></i>Resultado del envío</h3></div>
+                        <div class="card-body">
+                            <p id="rMensaje" class="mb-3"></p>
+                            <div class="table-responsive" id="rTablaBox" style="display:none;">
+                                <table class="table table-sm tabla-accesos">
+                                    <thead class="thead-light"><tr><th>Usuario (RUC)</th><th>Compañía</th><th>Correo</th><th>Motivo</th></tr></thead>
+                                    <tbody id="tbProblemas"></tbody>
+                                </table>
+                            </div>
+                            <div class="mt-3">
+                                <button id="btnReint" class="btn btn-morado btn-sm" onclick="reintentar()" style="display:none;"><i class="fas fa-redo mr-1"></i>Reintentar los que fallaron</button>
+                                <button class="btn btn-outline-secondary btn-sm" onclick="volver()"><i class="fas fa-arrow-left mr-1"></i>Volver a la lista</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const URL_LISTAR = '@Url.Action("Listar")';
+        const URL_TANDA = '@Url.Action("EnviarTanda")';
+        const MAX_TANDA = @maxPorTanda;
+        const ES_PRUEBAS = @(esPruebas ? "true" : "false");
+
+        const ETQ = { PENDIENTE: ['warning', 'Sin enviar'], VENCIDO: ['danger', 'Enlace vencido'], ENVIADO: ['success', 'Enviado'], SIN_CORREO: ['secondary', 'Sin correo'] };
+        const REINTENTABLES = ['ERROR'];
+
+        let datos = [], seleccion = new Set(), filtroKpi = '';
+        let cola = [], enviadas = 0, problemas = [], detenido = false, totalCola = 0, procesadas = 0;
+
+        function esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+        function token() { return document.querySelector('input[name="__RequestVerificationToken"]').value; }
+        function irVista(v) { $('.vista').removeClass('on'); $('#v-' + v).addClass('on'); }
+        function enviable(d) { return d.estado !== 'SIN_CORREO'; }
+
+        function cargarLista() {
+            const q = new URLSearchParams();
+            if ($('#fDesde').val()) q.set('desde', $('#fDesde').val());
+            if ($('#fHasta').val()) q.set('hasta', $('#fHasta').val());
+            if ($('#fTexto').val().trim()) q.set('texto', $('#fTexto').val().trim());
+            $('#tbLista').html('<tr><td colspan="7" class="text-center text-muted py-3">Cargando...</td></tr>');
+            return fetch(URL_LISTAR + '?' + q.toString()).then(r => r.json()).then(r => {
+                if (!r.success) { Swal.fire({ icon: 'error', title: 'Error', text: r.message, confirmButtonColor: '#dc3545' }); $('#tbLista').html(''); return; }
+                datos = r.filas; $('#kAct').text(r.activados);
+                const vigentes = new Set(datos.map(d => d.guid));
+                seleccion.forEach(g => { if (!vigentes.has(g)) seleccion.delete(g); });
+                pintar();
+            }).catch(() => Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo obtener la lista', confirmButtonColor: '#dc3545' }));
+        }
+
+        function visibles() {
+            const e = $('#fEstado').val() || filtroKpi;
+            return datos.filter(d => !e || d.estado === e);
+        }
+        function pintar() {
+            const c = k => datos.filter(d => d.estado === k).length;
+            $('#kPend').text(c('PENDIENTE')); $('#kVenc').text(c('VENCIDO')); $('#kEnv').text(c('ENVIADO')); $('#kSin').text(c('SIN_CORREO'));
+            $('.kpi[data-f]').each(function () { $(this).toggleClass('sel', $(this).data('f') === (filtroKpi || $('#fEstado').val())); });
+
+            const v = visibles();
+            $('#nVis').text(v.length);
+            $('#tbLista').html(v.length === 0
+                ? '<tr><td colspan="7" class="text-center text-muted py-3">No hay compañías con ese filtro</td></tr>'
+                : v.map(d => {
+                    const sel = seleccion.has(d.guid);
+                    const acc = enviable(d) ? '<input type="checkbox" class="chk" data-g="' + esc(d.guid) + '"' + (sel ? ' checked' : '') + '>' : '<i class="fas fa-ban text-muted"></i>';
+                    return '<tr class="' + (sel ? 'row-sel' : '') + (enviable(d) ? '' : ' row-bloq') + '"><td>' + acc + '</td><td>' + esc(d.ruc) + '</td><td>' + esc(d.razonSocial) +
+                        '</td><td>' + esc(d.fechaCarga) + '</td><td>' + (d.correo ? esc(d.correo) : '<span class="text-muted">—</span>') +
+                        '</td><td><span class="badge badge-' + ETQ[d.estado][0] + '">' + ETQ[d.estado][1] + '</span></td><td class="wrap">' +
+                        (d.detalle ? esc(d.detalle) : '<span class="text-muted">Aún no se le ha enviado</span>') + '</td></tr>';
+                }).join(''));
+            const n = [...seleccion].filter(g => datos.some(d => d.guid === g && enviable(d))).length;
+            $('#nSel').text(n);
+            $('#btnEnviar').prop('disabled', n === 0).html('<i class="fas fa-paper-plane mr-1"></i>Enviar a seleccionadas' + (n ? ' (' + n + ')' : ''));
+            const env = v.filter(enviable);
+            $('#chkTodos').prop('checked', env.length > 0 && env.every(d => seleccion.has(d.guid)));
+        }
+
+        $(document).on('change', '.chk', function () { const g = $(this).data('g'); this.checked ? seleccion.add(g) : seleccion.delete(g); pintar(); });
+        $(document).on('change', '#chkTodos', function () { visibles().filter(enviable).forEach(d => this.checked ? seleccion.add(d.guid) : seleccion.delete(d.guid)); pintar(); });
+        $('#fEstado').on('change', function () { filtroKpi = ''; pintar(); });
+        $(document).on('click', '.kpi[data-f]', function () { const f = $(this).data('f'); filtroKpi = (filtroKpi === f ? '' : f); $('#fEstado').val(''); pintar(); });
+        function limpiarFiltros() { filtroKpi = ''; $('#fDesde,#fHasta,#fTexto,#fEstado').val(''); cargarLista(); }
+        function selEnviables() { visibles().filter(enviable).forEach(d => seleccion.add(d.guid)); pintar(); }
+        function selNada() { seleccion = new Set(); pintar(); }
+        function volver() { irVista('lista'); cargarLista(); }
+
+        // ---- Envio ----
+        function confirmarEnvio() {
+            const lista = datos.filter(d => seleccion.has(d.guid) && enviable(d));
+            const reenv = lista.filter(d => d.estado !== 'PENDIENTE').length;
+            const ejemplo = lista.slice(0, 3).map(d => esc(d.correo)).join(', ');
+            Swal.fire({
+                icon: 'question', title: 'Enviar accesos',
+                html: '<div style="text-align:left;font-size:.9rem;">Se enviará el correo de bienvenida a <strong>' + lista.length + '</strong> compañía(s).<br>' +
+                    (reenv ? '<span class="text-warning">' + reenv + ' son reenvíos: el enlace anterior dejará de funcionar.</span><br>' : '') +
+                    'Cada una recibe un <strong>enlace para crear su contraseña</strong>.<br><br>' +
+                    '<strong>Destino:</strong> ' + (ES_PRUEBAS ? '<span class="text-warning">correos demo (ambiente de pruebas)</span>' : ejemplo + (lista.length > 3 ? ' y otros ' + (lista.length - 3) : '')) +
+                    '<br><small class="text-muted">Esta acción avisa a las compañías.</small></div>',
+                showCancelButton: true, confirmButtonText: 'Sí, enviar', cancelButtonText: 'Cancelar', confirmButtonColor: '#f26522'
+            }).then(r => { if (r.isConfirmed) iniciar(lista.map(d => d.guid)); });
+        }
+        function iniciar(guids) {
+            cola = guids.slice(); totalCola = cola.length; enviadas = 0; problemas = []; procesadas = 0; detenido = false;
+            $('#aTot').text(totalCola); irVista('avance'); avance(); procesarTanda();
+        }
+        function procesarTanda() {
+            if (cola.length === 0 || detenido) return terminar();
+            const lote = cola.splice(0, MAX_TANDA), n = Math.ceil((totalCola - cola.length) / MAX_TANDA), tot = Math.ceil(totalCola / MAX_TANDA);
+            $('#aTanda').text('Tanda ' + n + ' de ' + tot);
+            fetch(URL_TANDA, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token() },
+                body: JSON.stringify({ guids: lote })
+            }).then(r => r.json()).then(r => {
+                if (!r.success) {
+                    lote.forEach(g => registrar({ guid: g, estado: 'ERROR', detalle: r.message }));
+                    detenido = true;
+                } else {
+                    r.resultados.forEach(registrar);
+                }
+                avance(); setTimeout(procesarTanda, 100);
+            }).catch(() => {
+                lote.forEach(g => registrar({ guid: g, estado: 'ERROR', detalle: 'No se pudo comunicar con el servidor. Reintente' }));
+                detenido = true; avance(); procesarTanda();
+            });
+        }
+        function registrar(x) {
+            procesadas++;
+            const d = datos.find(z => z.guid === x.guid) || {};
+            if (x.estado === 'ENVIADO') { enviadas++; }
+            else problemas.push({ guid: x.guid, ruc: x.ruc || d.ruc, razonSocial: x.razonSocial || d.razonSocial, correo: x.correo || d.correo, estado: x.estado, detalle: x.detalle });
+            seleccion.delete(x.guid);
+        }
+        function avance() {
+            const p = totalCola ? Math.round(procesadas * 100 / totalCola) : 0;
+            const err = problemas.filter(x => REINTENTABLES.includes(x.estado)).length;
+            $('#barra').css('width', p + '%').text(p + '%'); $('#aProc').text(procesadas); $('#aOk').text(enviadas); $('#aErr').text(err);
+        }
+        function detener() { detenido = true; }
+        function terminar() {
+            const omitidas = cola.length;
+            const err = problemas.filter(x => REINTENTABLES.includes(x.estado));
+            const otros = problemas.filter(x => !REINTENTABLES.includes(x.estado));
+            $('#rOk').text(enviadas); $('#rErr').text(err.length); $('#rOtros').text(otros.length);
+            $('#rMensaje').html(detenido && omitidas ? 'El envío se detuvo. Las <strong>' + omitidas + '</strong> restantes siguen sin enviar y quedan en la lista.' :
+                'Envío terminado. <strong>' + enviadas + '</strong> compañía(s) recibieron su enlace' + (err.length ? ' y <strong>' + err.length + '</strong> fallaron.' : '.'));
+            $('#rTablaBox').toggle(problemas.length > 0);
+            $('#tbProblemas').html(problemas.map(x => '<tr><td>' + esc(x.ruc) + '</td><td>' + esc(x.razonSocial) + '</td><td>' + esc(x.correo) + '</td><td class="wrap text-' +
+                (REINTENTABLES.includes(x.estado) ? 'danger' : 'muted') + '">' + esc(x.detalle) + '</td></tr>').join(''));
+            $('#btnReint').toggle(err.length > 0);
+            irVista('resultado');
+        }
+        function reintentar() {
+            const fallidas = problemas.filter(x => REINTENTABLES.includes(x.estado)).map(x => x.guid);
+            if (fallidas.length === 0) return;
+            iniciar(fallidas);
+        }
+
+        $(function () { cargarLista(); });
+    </script>
+}

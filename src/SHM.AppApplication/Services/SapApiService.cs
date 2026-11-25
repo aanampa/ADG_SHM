@@ -139,6 +139,9 @@ public class SapApiService : ISapApiService
         }
     }
 
+    private static string RecortarParaLog(string texto, int max)
+        => string.IsNullOrEmpty(texto) || texto.Length <= max ? texto : texto.Substring(0, max) + "...(recortado)";
+
     /// <summary>
     /// Obtiene la lista de bancos desde SAP (COD_BANCOSet).
     /// </summary>
@@ -153,7 +156,7 @@ public class SapApiService : ISapApiService
                 return new List<SapBancoDto>();
             }
 
-            _logger.LogInformation("Consultando bancos en SAP (COD_BANCOSet)");
+            _logger.LogInformation("Consultando bancos en SAP (COD_BANCOSet). GET {Url}", _settings.EndpointBancos);
 
             using var request = new HttpRequestMessage(HttpMethod.Get, _settings.EndpointBancos);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -178,7 +181,8 @@ public class SapApiService : ISapApiService
             }
 
             var responseContent = await response.Content.ReadAsStringAsync();
-            _logger.LogDebug("Respuesta de bancos SAP: {Response}", responseContent);
+            _logger.LogInformation("Respuesta SAP bancos. HTTP {StatusCode}, {Longitud} caracteres. Inicio: {Response}",
+                (int)response.StatusCode, responseContent.Length, RecortarParaLog(responseContent, 1000));
 
             var odataResponse = JsonSerializer.Deserialize<SapODataResponseDto<SapBancoDto>>(responseContent, _jsonOptions);
 
@@ -213,6 +217,12 @@ public class SapApiService : ISapApiService
     /// </summary>
     /// <param name="codAcreedor">Codigo del acreedor en SAP.</param>
     public async Task<List<SapAcreedorCuentaBancariaDto>> GetCuentasBancariasByAcreedorAsync(string codAcreedor)
+        => (await ConsultarCuentasBancariasAcreedorAsync(codAcreedor)).Cuentas;
+
+    /// <summary>
+    /// Consulta las cuentas bancarias de un acreedor en SAP y distingue "SAP no tiene cuentas" de una falla real.
+    /// </summary>
+    public async Task<SapConsultaCuentasResultado> ConsultarCuentasBancariasAcreedorAsync(string codAcreedor)
     {
         try
         {
@@ -220,12 +230,12 @@ public class SapApiService : ISapApiService
             if (string.IsNullOrEmpty(token))
             {
                 _logger.LogWarning("No se pudo obtener token para consultar cuentas bancarias de acreedor en SAP");
-                return new List<SapAcreedorCuentaBancariaDto>();
+                return SapConsultaCuentasResultado.Falla("Sin token de SAP");
             }
 
-            _logger.LogInformation("Consultando cuentas bancarias del acreedor {CodAcreedor} en SAP", codAcreedor);
-
             var url = $"{_settings.EndpointCuentasAcreedor}?$filter=CodAcreedor eq '{codAcreedor}'";
+
+            _logger.LogInformation("Consultando cuentas bancarias del acreedor {CodAcreedor} en SAP. GET {Url}", codAcreedor, url);
 
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -245,11 +255,15 @@ public class SapApiService : ISapApiService
                     _tokenExpiration = DateTime.MinValue;
                 }
 
-                return new List<SapAcreedorCuentaBancariaDto>();
+                if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                    return SapConsultaCuentasResultado.Con(new List<SapAcreedorCuentaBancariaDto>());
+
+                return SapConsultaCuentasResultado.Falla($"HTTP {(int)response.StatusCode}");
             }
 
             var responseContent = await response.Content.ReadAsStringAsync();
-            _logger.LogDebug("Respuesta de cuentas bancarias SAP: {Response}", responseContent);
+            _logger.LogInformation("Respuesta SAP cuentas. CodAcreedor: {CodAcreedor}, HTTP {StatusCode}: {Response}",
+                codAcreedor, (int)response.StatusCode, RecortarParaLog(responseContent, 4000));
 
             var odataResponse = JsonSerializer.Deserialize<SapODataResponseDto<SapAcreedorCuentaBancariaDto>>(responseContent, _jsonOptions);
 
@@ -257,26 +271,26 @@ public class SapApiService : ISapApiService
             {
                 _logger.LogInformation("Se obtuvieron {Count} cuentas bancarias del acreedor {CodAcreedor} desde SAP",
                     odataResponse.D.Results.Count, codAcreedor);
-                return odataResponse.D.Results;
+                return SapConsultaCuentasResultado.Con(odataResponse.D.Results);
             }
 
             _logger.LogWarning("No se obtuvieron cuentas bancarias del acreedor {CodAcreedor} desde SAP", codAcreedor);
-            return new List<SapAcreedorCuentaBancariaDto>();
+            return SapConsultaCuentasResultado.Con(new List<SapAcreedorCuentaBancariaDto>());
         }
         catch (HttpRequestException ex)
         {
             _logger.LogError(ex, "Error de conexion al consultar cuentas bancarias del acreedor {CodAcreedor} en SAP", codAcreedor);
-            return new List<SapAcreedorCuentaBancariaDto>();
+            return SapConsultaCuentasResultado.Falla("Error de conexion");
         }
         catch (TaskCanceledException ex)
         {
             _logger.LogError(ex, "Timeout al consultar cuentas bancarias del acreedor {CodAcreedor} en SAP", codAcreedor);
-            return new List<SapAcreedorCuentaBancariaDto>();
+            return SapConsultaCuentasResultado.Falla("Tiempo de espera agotado");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error inesperado al consultar cuentas bancarias del acreedor {CodAcreedor} en SAP", codAcreedor);
-            return new List<SapAcreedorCuentaBancariaDto>();
+            return SapConsultaCuentasResultado.Falla("Error inesperado");
         }
     }
 
@@ -296,7 +310,21 @@ public class SapApiService : ISapApiService
         string tipoComprobante,
         string serie,
         string numeroComprobante,
-        DateTime fechaEmision)
+        DateTime fechaEmision,
+        int? idProduccion = null)
+        => (await ConsultarDatosFacturaAsync(codigoAcreedor, tipoComprobante, serie, numeroComprobante, fechaEmision, idProduccion)).Datos;
+
+    /// <summary>
+    /// Consulta los datos de una factura en SAP y distingue "SAP respondio que no hay datos" (HTTP 404 o ZFI/016)
+    /// de una falla real (sin token, conexion, tiempo agotado, 5xx).
+    /// </summary>
+    public async Task<SapConsultaFacturaResultado> ConsultarDatosFacturaAsync(
+        string codigoAcreedor,
+        string tipoComprobante,
+        string serie,
+        string numeroComprobante,
+        DateTime fechaEmision,
+        int? idProduccion = null)
     {
         try
         {
@@ -304,7 +332,7 @@ public class SapApiService : ISapApiService
             if (string.IsNullOrEmpty(token))
             {
                 _logger.LogWarning("No se pudo obtener token para consultar datos de factura en SAP");
-                return null;
+                return SapConsultaFacturaResultado.Falla("Sin token de SAP");
             }
 
             // Transformaciones a formato SAP
@@ -324,8 +352,8 @@ public class SapApiService : ISapApiService
             var urlCompleta = _httpClient.BaseAddress != null ? new Uri(_httpClient.BaseAddress, url).ToString() : url;
 
             _logger.LogInformation(
-                "Consultando datos de factura en SAP. Acreedor: {Acreedor}, Tipo: {Tipo}, Serie: {Serie}, Numero: {Numero}, Anio: {Anio}, Url: {Url}",
-                codigoAcreedor, tipoSap, serieSap, numeroSap, anioSap, urlCompleta);
+                "Consultando datos de factura en SAP. IdProduccion: {IdProduccion}, Acreedor: {Acreedor}, Tipo: {Tipo}, Serie: {Serie}, Numero: {Numero}, Anio: {Anio}, Url: {Url}",
+                idProduccion?.ToString() ?? "-", codigoAcreedor, tipoSap, serieSap, numeroSap, anioSap, urlCompleta);
 
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -337,8 +365,8 @@ public class SapApiService : ISapApiService
             {
                 var errorContent = await response.Content.ReadAsStringAsync();
                 _logger.LogWarning(
-                    "Error al consultar datos de factura en SAP. StatusCode: {StatusCode}, Url: {Url}, Response: {Response}",
-                    response.StatusCode, urlCompleta, errorContent);
+                    "Error al consultar datos de factura en SAP. IdProduccion: {IdProduccion}, StatusCode: {StatusCode}, Url: {Url}, Response: {Response}",
+                    idProduccion?.ToString() ?? "-", response.StatusCode, urlCompleta, errorContent);
 
                 if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
                 {
@@ -346,40 +374,45 @@ public class SapApiService : ISapApiService
                     _tokenExpiration = DateTime.MinValue;
                 }
 
-                return null;
+                
+                // SAP respondio "no hay datos" (404 o ZFI/016): la consulta funciono, el comprobante no existe en SAP
+                if (response.StatusCode == System.Net.HttpStatusCode.NotFound || errorContent.Contains("ZFI/016"))
+                    return SapConsultaFacturaResultado.SinDatos("SAP no encontro datos para el comprobante");
+
+                return SapConsultaFacturaResultado.Falla($"HTTP {(int)response.StatusCode}");
             }
 
             var responseContent = await response.Content.ReadAsStringAsync();
-            _logger.LogInformation("Respuesta de datos de factura SAP. HTTP: {StatusCode}, Url: {Url}, Response: {Response}",
-                (int)response.StatusCode, urlCompleta, responseContent);
+            _logger.LogInformation("Respuesta de datos de factura SAP. IdProduccion: {IdProduccion}, HTTP: {StatusCode}, Url: {Url}, Response: {Response}",
+                idProduccion?.ToString() ?? "-", (int)response.StatusCode, urlCompleta, responseContent);
 
             var odataResponse = JsonSerializer.Deserialize<SapODataSingleResponseDto<SapDatosFacturaDto>>(responseContent, _jsonOptions);
 
             if (odataResponse?.D != null)
             {
                 _logger.LogInformation(
-                    "Datos de factura obtenidos desde SAP. Acreedor: {Acreedor}, EstadoPago: {EstadoPago}",
-                    codigoAcreedor, odataResponse.D.EstadoPago);
-                return odataResponse.D;
+                    "Datos de factura obtenidos desde SAP. IdProduccion: {IdProduccion}, Acreedor: {Acreedor}, EstadoPago: {EstadoPago}",
+                    idProduccion?.ToString() ?? "-", codigoAcreedor, odataResponse.D.EstadoPago);
+                return SapConsultaFacturaResultado.Encontrado(odataResponse.D);
             }
 
-            _logger.LogWarning("No se obtuvieron datos de factura desde SAP. Respuesta sin datos");
-            return null;
+            _logger.LogWarning("No se obtuvieron datos de factura desde SAP. IdProduccion: {IdProduccion}. Respuesta sin datos", idProduccion?.ToString() ?? "-");
+            return SapConsultaFacturaResultado.SinDatos("Respuesta sin datos");
         }
         catch (HttpRequestException ex)
         {
-            _logger.LogError(ex, "Error de conexion al consultar datos de factura en SAP. Acreedor: {Acreedor}", codigoAcreedor);
-            return null;
+            _logger.LogError(ex, "Error de conexion al consultar datos de factura en SAP. IdProduccion: {IdProduccion}, Acreedor: {Acreedor}", idProduccion?.ToString() ?? "-", codigoAcreedor);
+            return SapConsultaFacturaResultado.Falla("Error de conexion");
         }
         catch (TaskCanceledException ex)
         {
-            _logger.LogError(ex, "Timeout al consultar datos de factura en SAP. Acreedor: {Acreedor}", codigoAcreedor);
-            return null;
+            _logger.LogError(ex, "Timeout al consultar datos de factura en SAP. IdProduccion: {IdProduccion}, Acreedor: {Acreedor}", idProduccion?.ToString() ?? "-", codigoAcreedor);
+            return SapConsultaFacturaResultado.Falla("Tiempo de espera agotado");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error inesperado al consultar datos de factura en SAP. Acreedor: {Acreedor}", codigoAcreedor);
-            return null;
+            _logger.LogError(ex, "Error inesperado al consultar datos de factura en SAP. IdProduccion: {IdProduccion}, Acreedor: {Acreedor}", idProduccion?.ToString() ?? "-", codigoAcreedor);
+            return SapConsultaFacturaResultado.Falla("Error inesperado");
         }
     }
 

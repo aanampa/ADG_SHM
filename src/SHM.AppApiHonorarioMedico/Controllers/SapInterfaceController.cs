@@ -30,6 +30,7 @@ public class SapInterfaceController : ControllerBase
 
     private readonly ISapApiService _sapApiService;
     private readonly IBancoService _bancoService;
+    private readonly ISincronizacionBancosService _sincronizacionBancosService;
     private readonly IOrdenPagoProduccionRepository _ordenPagoProduccionRepository;
     private readonly IProduccionService _produccionService;
     private readonly IBitacoraService _bitacoraService;
@@ -38,6 +39,7 @@ public class SapInterfaceController : ControllerBase
     public SapInterfaceController(
         ISapApiService sapApiService,
         IBancoService bancoService,
+        ISincronizacionBancosService sincronizacionBancosService,
         IOrdenPagoProduccionRepository ordenPagoProduccionRepository,
         IProduccionService produccionService,
         IBitacoraService bitacoraService,
@@ -45,6 +47,7 @@ public class SapInterfaceController : ControllerBase
     {
         _sapApiService = sapApiService;
         _bancoService = bancoService;
+        _sincronizacionBancosService = sincronizacionBancosService;
         _ordenPagoProduccionRepository = ordenPagoProduccionRepository;
         _produccionService = produccionService;
         _bitacoraService = bitacoraService;
@@ -80,91 +83,10 @@ public class SapInterfaceController : ControllerBase
     {
         try
         {
-            _logger.LogInformation("Inicio de sincronizacion de bancos desde SAP");
+            var resultado = await _sincronizacionBancosService.SincronizarAsync(IdCreadorSistema);
 
-            var bancosSap = await _sapApiService.GetBancosAsync();
-
-            if (bancosSap == null || bancosSap.Count == 0)
-            {
-                _logger.LogWarning("No se obtuvieron bancos desde SAP");
-                return Ok(ApiResponseDto<SincronizarBancosResultDto>.Error(
-                    "No se obtuvieron bancos desde SAP."));
-            }
-
-            _logger.LogInformation("Se obtuvieron {Count} bancos desde SAP", bancosSap.Count);
-
-            var resultado = new SincronizarBancosResultDto();
-            const int idCreador = 1;
-
-            foreach (var bancoSap in bancosSap)
-            {
-                try
-                {
-                    if (string.IsNullOrWhiteSpace(bancoSap.CodigoBanco))
-                    {
-                        resultado.CantidadErrores++;
-                        resultado.Detalle.Add(new SincronizarBancoDetalleDto
-                        {
-                            CodigoBanco = "(vacio)",
-                            Estado = "ER",
-                            Mensaje = "Codigo de banco vacio"
-                        });
-                        continue;
-                    }
-
-                    // Verificar si ya existe
-                    var bancoExistente = await _bancoService.GetBancoByCodigoAsync(bancoSap.CodigoBanco);
-
-                    if (bancoExistente != null)
-                    {
-                        resultado.CantidadObviados++;
-                        resultado.Detalle.Add(new SincronizarBancoDetalleDto
-                        {
-                            CodigoBanco = bancoSap.CodigoBanco,
-                            NombreBanco = bancoSap.DescripcionBanco,
-                            Estado = "OK",
-                            Mensaje = "Ya existe"
-                        });
-                        continue;
-                    }
-
-                    // Insertar nuevo banco
-                    var createDto = new CreateBancoDto
-                    {
-                        CodigoBanco = bancoSap.CodigoBanco,
-                        NombreBanco = bancoSap.DescripcionBanco ?? string.Empty
-                    };
-
-                    await _bancoService.CreateBancoAsync(createDto, idCreador);
-
-                    resultado.CantidadCreados++;
-                    resultado.Detalle.Add(new SincronizarBancoDetalleDto
-                    {
-                        CodigoBanco = bancoSap.CodigoBanco,
-                        NombreBanco = bancoSap.DescripcionBanco,
-                        Estado = "OK",
-                        Mensaje = "Creado"
-                    });
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error al sincronizar banco {CodigoBanco}", bancoSap.CodigoBanco);
-                    resultado.CantidadErrores++;
-                    resultado.Detalle.Add(new SincronizarBancoDetalleDto
-                    {
-                        CodigoBanco = bancoSap.CodigoBanco,
-                        NombreBanco = bancoSap.DescripcionBanco,
-                        Estado = "ER",
-                        Mensaje = ex.Message
-                    });
-                }
-            }
-
-            resultado.TotalProcesados = bancosSap.Count;
-
-            _logger.LogInformation(
-                "Sincronizacion de bancos finalizada. Total: {Total}, Creados: {Creados}, Existentes: {Existentes}, Errores: {Errores}",
-                resultado.TotalProcesados, resultado.CantidadCreados, resultado.CantidadObviados, resultado.CantidadErrores);
+            if (!string.IsNullOrEmpty(resultado.MensajeError))
+                return Ok(ApiResponseDto<SincronizarBancosResultDto>.Error(resultado.MensajeError));
 
             return Ok(ApiResponseDto<SincronizarBancosResultDto>.Success(resultado, "Sincronizacion completada."));
         }
@@ -336,7 +258,8 @@ public class SapInterfaceController : ControllerBase
                     comp.TipoComprobante,
                     comp.Serie,
                     comp.Numero,
-                    comp.FechaEmision.Value);
+                    comp.FechaEmision.Value,
+                    comp.IdProduccion);
 
                 if (datos != null)
                 {
@@ -480,7 +403,8 @@ public class SapInterfaceController : ControllerBase
                         comp.TipoComprobante,
                         comp.Serie,
                         comp.Numero,
-                        comp.FechaEmision.Value);
+                        comp.FechaEmision.Value,
+                    comp.IdProduccion);
 
                     if (datos != null)
                     {
@@ -552,25 +476,3 @@ public class SapInterfaceController : ControllerBase
     }
 }
 
-/// <summary>
-/// DTO con el resultado de la sincronizacion de bancos.
-/// </summary>
-public class SincronizarBancosResultDto
-{
-    public int TotalProcesados { get; set; }
-    public int CantidadCreados { get; set; }
-    public int CantidadObviados { get; set; }
-    public int CantidadErrores { get; set; }
-    public List<SincronizarBancoDetalleDto> Detalle { get; set; } = new();
-}
-
-/// <summary>
-/// DTO con el detalle de cada banco procesado.
-/// </summary>
-public class SincronizarBancoDetalleDto
-{
-    public string? CodigoBanco { get; set; }
-    public string? NombreBanco { get; set; }
-    public string Estado { get; set; } = string.Empty;
-    public string Mensaje { get; set; } = string.Empty;
-}

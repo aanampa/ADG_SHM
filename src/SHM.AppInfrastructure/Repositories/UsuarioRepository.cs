@@ -418,6 +418,26 @@ public class UsuarioRepository : IUsuarioRepository
     }
 
     /// <summary>
+    /// Primera activacion del acceso de un usuario creado por carga masiva: quita el flag de clave temporal y
+    /// marca la fecha de activacion. Solo actua si ya se le envio el correo de bienvenida y aun no se activo.
+    /// </summary>
+    public async Task<bool> ActivarAccesoBienvenidaAsync(int idUsuario)
+    {
+        using var connection = new OracleConnection(_connectionString);
+
+        var sql = @"
+            UPDATE SHM_SEG_USUARIO
+            SET FLAG_PASSWORD_TEMPORAL = 0,
+                FECHA_ACTIVACION = SYSDATE
+            WHERE ID_USUARIO = :IdUsuario
+              AND FECHA_ENVIO_BIENVENIDA IS NOT NULL
+              AND FECHA_ACTIVACION IS NULL";
+
+        var rowsAffected = await connection.ExecuteAsync(sql, new { IdUsuario = idUsuario });
+        return rowsAffected > 0;
+    }
+
+    /// <summary>
     /// Actualiza la contrasena de un usuario y limpia el flag de password temporal.
     /// Se usa cuando el propio usuario cambia su clave.
     /// </summary>

@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PROTOTIPO - Sincronizar cuentas - SHM</title>
+    <!--
+      PROTOTIPO (no es la pantalla final). Datos de ejemplo. No guarda nada ni consulta a SAP.
+      Reutiliza los estilos reales del Portal Administrativo (AdminLTE), referenciados desde el repositorio:
+      abrir este archivo desde la carpeta del repositorio para que se vea con el diseño real.
+      Flujo: lista de compañías sin cuenta -> seleccionar -> Sincronizar -> avance por tandas -> resultado por compañía.
+      Aviso de la parte superior: estado del catálogo de bancos. La barra negra inferior lo cambia (cargado / vacío).
+    -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,400i,700&display=fallback">
+    <link rel="stylesheet" href="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/plugins/fontawesome-free/css/all.min.css">
+    <link rel="stylesheet" href="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/dist/css/adminlte.css">
+    <link rel="stylesheet" href="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/plugins/sweetalert2/sweetalert2.min.css">
+    <link rel="stylesheet" href="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/css/site.css" />
+    <style>
+        .titulo-formulario { color: #844484; font-size: 25px !important; font-weight: bold; }
+        .btn-morado { color: #fff; background-color: #5d1665; border-color: #5d1665; box-shadow: none; }
+        .btn-morado:hover { color: #fff; background-color: #5a1160; border-color: #5a1160; }
+        .layout-navbar-fixed .content-wrapper { margin-top: 0 !important; padding-top: 20px !important; }
+        .content-header { padding: 0 0.5rem !important; }
+        .table td, .table th { vertical-align: middle; font-size: .85rem; white-space: nowrap; }
+        .table td.wrap { white-space: normal; }
+        .kpi { border-left: 4px solid #5d1665; }
+        .kpi .n { font-size: 1.6rem; font-weight: 700; line-height: 1; }
+        .kpi.rojo { border-left-color: #dc3545; } .kpi.gris { border-left-color: #6c757d; }
+        .kpi.verde { border-left-color: #28a745; } .kpi.ambar { border-left-color: #f0ad4e; }
+        .row-sel td { background: #f6eef7; }
+        .progress { height: 1.4rem; }
+        .progress-bar { background-color: #5d1665; font-weight: 600; }
+        .aviso-bancos { border-radius: 8px; font-size: .88rem; }
+        .aviso-bancos code { background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 4px; }
+        .vista { display: none; } .vista.on { display: block; }
+        .proto-bar { position: fixed; right: 1rem; bottom: 1rem; z-index: 2000; background: #0F172A; color: #fff;
+            border-radius: 12px; padding: .6rem .8rem; font-size: .8rem; box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: 340px; }
+        .proto-bar b { color: #FBBF24; }
+        .proto-bar button { font-size: .72rem; margin: .15rem .1rem 0 0; border: 0; border-radius: 6px; padding: .2rem .45rem; background: #334155; color: #fff; }
+        .proto-bar button:hover { background: #475569; }
+        .proto-bar button.on { background: #FBBF24; color: #0F172A; font-weight: 700; }
+    </style>
+</head>
+<body class="hold-transition sidebar-mini layout-fixed layout-navbar-fixed">
+
+    <!-- Navbar -->
+    <nav class="main-header navbar navbar-expand navbar-white navbar-light">
+        <ul class="navbar-nav">
+            <li class="nav-item"><a class="nav-link" data-widget="pushmenu" href="#" role="button"><i class="fas fa-bars"></i></a></li>
+            <li class="nav-item d-none d-sm-inline-block"><a href="#" class="nav-link">Inicio</a></li>
+        </ul>
+        <ul class="navbar-nav ml-auto align-items-center">
+            <li class="nav-item"><span class="nav-link text-primary">Bienvenido SYSADMIN</span></li>
+            <li class="nav-item"><a class="nav-link" href="#" title="Salir"><i class="fas fa-sign-out-alt fa-sm fa-fw mr-2 text-gray-400"></i></a></li>
+        </ul>
+    </nav>
+
+    <!-- Sidebar -->
+    <aside class="main-sidebar sidebar-dark-primary elevation-4 sidebar-mini" style="background-color:#5d1665; height:auto">
+        <a href="#" class="brand-link" style="background-color:#ffffff!important">
+            <span class="brand-text" style="color: #5d1665; font-size:1rem; margin-left: .75rem;">Sistema de Honorarios M.</span>
+        </a>
+        <div class="sidebar">
+            <nav class="mt-2">
+                <ul class="nav nav-pills nav-sidebar flex-column" role="menu">
+                    <li class="nav-item menu-open">
+                        <a href="#" class="nav-link"><i class="nav-icon fas fa-cogs"></i><p>MANTENIMIENTO<i class="right fas fa-angle-left"></i></p></a>
+                        <ul class="nav nav-treeview">
+                            <li class="nav-item"><a href="#" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Entidad Médica</p></a></li>
+                            <li class="nav-item"><a href="#" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Bancos</p></a></li>
+                            <li class="nav-item"><a href="#" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Carga masiva compañías</p></a></li>
+                            <li class="nav-item"><a href="#" class="nav-link"><i class="far fa-circle nav-icon"></i><p>Enviar accesos</p></a></li>
+                            <!-- OPCION NUEVA -->
+                            <li class="nav-item"><a href="#" class="nav-link active"><i class="far fa-circle nav-icon"></i><p>Sincronizar cuentas</p></a></li>
+                        </ul>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    </aside>
+
+    <div class="wrapper">
+        <div class="content-wrapper">
+
+            <div class="content-header py-2">
+                <div class="container-fluid">
+                    <h1 class="m-0 titulo-formulario" style="font-size: 1.2rem;">
+                        <i class="fas fa-university mr-2"></i>Sincronizar cuentas bancarias con SAP
+                    </h1>
+                    <ol class="breadcrumb m-0 bg-transparent p-0 mt-1" style="font-size: 0.8rem;">
+                        <li class="breadcrumb-item"><a href="#">Inicio</a></li>
+                        <li class="breadcrumb-item"><a href="#">Mantenimiento</a></li>
+                        <li class="breadcrumb-item active">Sincronizar cuentas</li>
+                    </ol>
+                </div>
+            </div>
+
+            <section class="content">
+                <div class="container-fluid">
+
+                    <!-- AVISO: catalogo de bancos (cargado) -->
+                    <div id="avisoOk" class="alert alert-info aviso-bancos mb-3">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        <strong>Catálogo de bancos:</strong> <span id="nBancos">38</span> bancos cargados.
+                        Si SAP devuelve una cuenta de un banco que <strong>no está en el catálogo</strong>, esa cuenta <strong>no se crea</strong>
+                        y la compañía queda con el motivo "Banco no está en el catálogo".
+                        Para agregar bancos use <a href="#">Mantenimiento → Bancos → Sincronizar con SAP</a>.
+                        <a href="#" onclick="toggleComo();return false;" class="ml-1">¿Cómo cargar los bancos?</a>
+                    </div>
+
+                    <!-- AVISO: catalogo de bancos (vacio) -->
+                    <div id="avisoVacio" class="alert alert-warning aviso-bancos mb-3" style="display:none;">
+                        <i class="fas fa-exclamation-triangle mr-1"></i>
+                        <strong>El catálogo de bancos está vacío.</strong> Sin bancos, <strong>ninguna cuenta se puede crear</strong>.
+                        La sincronización está bloqueada hasta que se carguen los bancos.
+                        <a href="#" onclick="toggleComo();return false;" class="ml-1">¿Cómo cargar los bancos?</a>
+                    </div>
+
+                    <!-- Como cargar los bancos -->
+                    <div id="comoBancos" class="card card-outline card-secondary mb-3" style="display:none;">
+                        <div class="card-body py-2" style="font-size:.88rem;">
+                            <strong>Cómo cargar el catálogo de bancos</strong>
+                            <ol class="mb-1 mt-1 pl-3">
+                                <li>Desde SAP (recomendado): <a href="#">Mantenimiento → Bancos → Sincronizar con SAP</a>.
+                                    Crea los bancos que faltan y no modifica los existentes.</li>
+                                <li>Un banco puntual: <a href="#">Mantenimiento → Bancos → Nuevo</a>, con el código de SAP (por ejemplo <code>BA010</code>) y su nombre.</li>
+                                <li>Vuelva a esta pantalla y presione <strong>Actualizar</strong>.</li>
+                            </ol>
+                            <small class="text-muted">Los bancos del parámetro <code>SHM_EXCLUYE_BANCO</code> (hoy: <code>BA020</code>) se omiten a propósito y no cuentan como falta.</small>
+                        </div>
+                    </div>
+
+                    <!-- ===================== LISTA ===================== -->
+                    <div id="v-lista" class="vista on">
+
+                        <div class="row">
+                            <div class="col-6 col-lg-3"><div class="card kpi mb-2"><div class="card-body py-2"><div class="n" id="kPend">0</div><small class="text-muted">Compañías sin cuenta</small></div></div></div>
+                            <div class="col-6 col-lg-3"><div class="card kpi verde mb-2"><div class="card-body py-2"><div class="n" id="kHechas">0</div><small class="text-muted">Con cuenta tras sincronizar</small></div></div></div>
+                            <div class="col-6 col-lg-3"><div class="card kpi ambar mb-2"><div class="card-body py-2"><div class="n" id="kRev">0</div><small class="text-muted">Requieren revisión</small></div></div></div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-header">
+                                <h3 class="card-title"><i class="fas fa-building mr-1"></i>Compañías activas sin cuenta bancaria</h3>
+                                <div class="card-tools">
+                                    <button class="btn btn-sm btn-outline-secondary" onclick="actualizar()"><i class="fas fa-sync-alt mr-1"></i>Actualizar</button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="form-row align-items-end mb-3">
+                                    <div class="col-md-3">
+                                        <label class="mb-0" style="font-size:.8rem;">Fecha de carga</label>
+                                        <select id="fSede" class="form-control form-control-sm">
+                                            <option value="">Todas</option><option>18/11/2026</option><option>19/11/2026</option><option>20/11/2026</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-5">
+                                        <label class="mb-0" style="font-size:.8rem;">Buscar</label>
+                                        <input id="fTexto" type="text" class="form-control form-control-sm" placeholder="RUC, razón social o código de acreedor">
+                                    </div>
+                                    <div class="col-md-2"><button class="btn btn-sm btn-outline-secondary" onclick="limpiar()"><i class="fas fa-eraser mr-1"></i>Limpiar</button></div>
+                                </div>
+
+                                <div class="d-flex align-items-center mb-2">
+                                    <span style="font-size:.85rem;"><strong id="nSel">0</strong> seleccionada(s) de <strong id="nVis">0</strong></span>
+                                    <span class="ml-3"><a href="#" onclick="selTodas();return false;" style="font-size:.85rem;">Seleccionar todas</a> ·
+                                        <a href="#" onclick="selNada();return false;" style="font-size:.85rem;">Quitar selección</a></span>
+                                    <button id="btnSinc" class="btn btn-morado btn-sm ml-auto" onclick="confirmar()" disabled>
+                                        <i class="fas fa-sync mr-1"></i>Sincronizar seleccionadas
+                                    </button>
+                                </div>
+
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover mb-0">
+                                        <thead class="thead-light">
+                                            <tr><th style="width:34px;"><input type="checkbox" id="chkTodos"></th>
+                                                <th>RUC</th><th>Compañía</th><th>Fecha de carga</th><th>Código de acreedor</th><th>Último resultado</th></tr>
+                                        </thead>
+                                        <tbody id="tbLista"></tbody>
+                                    </table>
+                                </div>
+                                <small class="text-muted">Solo aparecen compañías activas, con código de acreedor y sin ninguna cuenta bancaria activa. Al terminar, las que quedaron con cuenta salen de la lista.</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ===================== AVANCE ===================== -->
+                    <div id="v-avance" class="vista">
+                        <div class="card">
+                            <div class="card-header"><h3 class="card-title"><i class="fas fa-spinner fa-spin mr-1"></i>Consultando cuentas en SAP...</h3></div>
+                            <div class="card-body">
+                                <div class="progress mb-2"><div id="barra" class="progress-bar" style="width:0%">0%</div></div>
+                                <div class="d-flex" style="font-size:.9rem;">
+                                    <span>Procesadas <strong id="aProc">0</strong> de <strong id="aTot">0</strong></span>
+                                    <span class="ml-4 text-success">Con cuentas creadas <strong id="aOk">0</strong></span>
+                                    <span class="ml-4 text-warning">Sin crear <strong id="aNo">0</strong></span>
+                                    <span class="ml-auto text-muted" id="aTanda"></span>
+                                </div>
+                                <div class="alert alert-light border mt-3 mb-0" style="font-size:.85rem;">
+                                    Se consulta a SAP una compañía a la vez, en tandas de 10, con una pausa de 200 ms entre consultas.
+                                    Si cierra la pantalla, lo ya sincronizado queda registrado y al volver se retoma.
+                                </div>
+                                <button class="btn btn-outline-danger btn-sm mt-3" onclick="detener()"><i class="fas fa-stop mr-1"></i>Detener después de esta tanda</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ===================== RESULTADO ===================== -->
+                    <div id="v-resultado" class="vista">
+                        <div class="row">
+                            <div class="col-6 col-lg-3"><div class="card kpi verde mb-2"><div class="card-body py-2"><div class="n" id="rOk">0</div><small class="text-muted">Compañías con cuentas creadas</small></div></div></div>
+                            <div class="col-6 col-lg-3"><div class="card kpi ambar mb-2"><div class="card-body py-2"><div class="n" id="rRev">0</div><small class="text-muted">Requieren revisión</small></div></div></div>
+                            <div class="col-6 col-lg-3"><div class="card kpi rojo mb-2"><div class="card-body py-2"><div class="n" id="rErr">0</div><small class="text-muted">Con error (reintentar)</small></div></div></div>
+                            <div class="col-6 col-lg-3"><div class="card kpi gris mb-2"><div class="card-body py-2"><div class="n" id="rCuentas">0</div><small class="text-muted">Cuentas creadas</small></div></div></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><h3 class="card-title"><i class="fas fa-clipboard-check mr-1"></i>Resultado por compañía</h3></div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-sm">
+                                        <thead class="thead-light"><tr><th>RUC</th><th>Compañía</th><th>Resultado</th><th>Detalle</th></tr></thead>
+                                        <tbody id="tbRes"></tbody>
+                                    </table>
+                                </div>
+                                <div class="mt-3">
+                                    <button id="btnReint" class="btn btn-morado btn-sm" onclick="reintentar()" style="display:none;"><i class="fas fa-redo mr-1"></i>Reintentar los que fallaron</button>
+                                    <button class="btn btn-outline-secondary btn-sm" onclick="volver()"><i class="fas fa-arrow-left mr-1"></i>Volver a la lista</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="proto-bar">
+        <b>Prototipo</b> · catálogo de bancos:<br>
+        <button id="bCarg" class="on" onclick="setCatalogo(true)">Cargado (38)</button>
+        <button id="bVac" onclick="setCatalogo(false)">Vacío</button>
+        <button onclick="reiniciar()">Reiniciar datos</button>
+    </div>
+
+    <script src="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/plugins/jquery/jquery.min.js"></script>
+    <script src="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/plugins/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/dist/js/adminlte.min.js"></script>
+    <script src="../../../../src/SHM.AppWebHonorarioMedico/wwwroot/vendor/plugins/sweetalert2/sweetalert2.all.min.js"></script>
+    <script>
+        // ---- Datos de ejemplo ----
+        // [ruc, razon social, sede, codigo acreedor, resultado simulado]
+        // ok = cuentas creadas | multi = creadas pero queda con varias activas | nosap | banco | excl | err
+        const BASE = [
+            ['20100012345', 'Clínica Santa Ana S.A.C.',          '18/11/2026',      '3000001201', 'ok:2'],
+            ['20100023456', 'Centro Médico Los Olivos S.A.',     '18/11/2026',      '3000001202', 'ok:1'],
+            ['20100034567', 'Servicios Radiológicos del Sur',    '18/11/2026',      '3000001203', 'ok:1'],
+            ['20100045678', 'Anestesiólogos Asociados S.R.L.',   '18/11/2026',      '3000001204', 'multi:3'],
+            ['20100056789', 'Cirugía General y Laparoscópica',   '19/11/2026',  '3000001205', 'ok:1'],
+            ['20100067890', 'Laboratorio Clínico Integral',      '19/11/2026',  '3000001206', 'banco:BA047 Banco Norte'],
+            ['20100078901', 'Cardiología Moderna S.A.C.',        '19/11/2026',  '3000001207', 'nosap'],
+            ['20512345679', 'Gastroenterología Lima',            '20/11/2026', '3000001208', 'ok:1'],
+            ['20512345680', 'Neumología del Pacífico S.A.C.',    '20/11/2026', '3000001209', 'excl'],
+            ['20512345681', 'Endocrinología Integral',           '20/11/2026', '3000001210', 'err'],
+            ['20512345682', 'Reumatología Santa Rosa',           '20/11/2026', '3000001211', 'ok:1'],
+            ['20512345683', 'Imágenes Diagnósticas del Centro',  '18/11/2026',      '3000001212', 'ok:2'],
+            ['20536779168', 'Pediatría Especializada S.A.C.',    '18/11/2026',      '3000001213', 'banco:BA051 Caja Sur']
+        ];
+        const RES = {
+            ok:    ['success', 'Cuentas creadas'],
+            multi: ['warning', 'Varias cuentas activas'],
+            nosap: ['secondary', 'SAP sin cuentas'],
+            banco: ['danger', 'Banco no está en el catálogo'],
+            excl:  ['secondary', 'Banco excluido'],
+            err:   ['danger', 'Error de conexión']
+        };
+        let DATOS = [], seleccion = new Set(), catalogoOk = true;
+        let cola = [], resultados = [], detenido = false, timer = null, totalCola = 0, hechas = 0, revision = 0;
+
+        function reiniciar() {
+            DATOS = BASE.map(f => ({ ruc: f[0], rs: f[1], sede: f[2], ac: f[3], sim: f[4], ult: '' }));
+            seleccion = new Set(); hechas = 0; revision = 0; $('#fSede').val(''); $('#fTexto').val('');
+            setCatalogo(catalogoOk); volver();
+        }
+        function setCatalogo(ok) {
+            catalogoOk = ok;
+            $('#bCarg').toggleClass('on', ok); $('#bVac').toggleClass('on', !ok);
+            $('#avisoOk').toggle(ok); $('#avisoVacio').toggle(!ok);
+            pintar();
+        }
+        function toggleComo() { $('#comoBancos').slideToggle(120); }
+        function actualizar() { Swal.fire({ icon: 'info', title: 'Lista actualizada', timer: 1100, showConfirmButton: false }); pintar(); }
+
+        function visibles() {
+            const s = $('#fSede').val(), t = $('#fTexto').val().toLowerCase().trim();
+            return DATOS.filter(d => (!s || d.sede === s) && (!t || (d.ruc + ' ' + d.rs + ' ' + d.ac).toLowerCase().includes(t)));
+        }
+        function pintar() {
+            const v = visibles();
+            $('#kPend').text(DATOS.length); $('#kHechas').text(hechas); $('#kRev').text(revision);
+            $('#nVis').text(v.length);
+            $('#tbLista').html(v.length === 0 ? '<tr><td colspan="6" class="text-center text-muted py-3">No hay compañías sin cuenta con ese filtro</td></tr>' :
+                v.map(d => {
+                    const sel = seleccion.has(d.ruc);
+                    return '<tr class="' + (sel ? 'row-sel' : '') + '"><td><input type="checkbox" class="chk" data-r="' + d.ruc + '"' + (sel ? ' checked' : '') + '></td><td>' + d.ruc +
+                        '</td><td>' + d.rs + '</td><td>' + d.sede + '</td><td>' + d.ac + '</td><td class="wrap">' + (d.ult || '<span class="text-muted">Aún no sincronizada</span>') + '</td></tr>';
+                }).join(''));
+            const n = [...seleccion].filter(r => DATOS.some(d => d.ruc === r)).length;
+            $('#nSel').text(n);
+            $('#btnSinc').prop('disabled', n === 0 || !catalogoOk).attr('title', catalogoOk ? '' : 'Cargue el catálogo de bancos primero')
+                .html('<i class="fas fa-sync mr-1"></i>Sincronizar seleccionadas' + (n ? ' (' + n + ')' : ''));
+            $('#chkTodos').prop('checked', v.length > 0 && v.every(d => seleccion.has(d.ruc)));
+        }
+        $(document).on('change', '.chk', function () { const r = $(this).data('r'); this.checked ? seleccion.add(r) : seleccion.delete(r); pintar(); });
+        $(document).on('change', '#chkTodos', function () { visibles().forEach(d => this.checked ? seleccion.add(d.ruc) : seleccion.delete(d.ruc)); pintar(); });
+        $('#fSede').on('change', pintar); $('#fTexto').on('input', pintar);
+        function limpiar() { $('#fSede').val(''); $('#fTexto').val(''); pintar(); }
+        function selTodas() { DATOS.forEach(d => seleccion.add(d.ruc)); pintar(); }
+        function selNada() { seleccion = new Set(); pintar(); }
+
+        function irVista(v) { $('.vista').removeClass('on'); $('#v-' + v).addClass('on'); }
+        function volver() { irVista('lista'); pintar(); }
+
+        // ---- Sincronizacion ----
+        function confirmar() {
+            const n = [...seleccion].length;
+            Swal.fire({
+                icon: 'question', title: 'Sincronizar cuentas',
+                html: '<div style="text-align:left;font-size:.9rem;">Se consultará a SAP las cuentas bancarias de <strong>' + n + '</strong> compañía(s) por su código de acreedor.<br><br>' +
+                    '• Las cuentas de un banco que <strong>no está en el catálogo</strong> no se crean.<br>' +
+                    '• Los bancos excluidos y las cuentas que ya existen se omiten.</div>',
+                showCancelButton: true, confirmButtonText: 'Sí, sincronizar', cancelButtonText: 'Cancelar', confirmButtonColor: '#f26522'
+            }).then(r => { if (r.isConfirmed) iniciar([...seleccion]); });
+        }
+        function iniciar(rucs) {
+            cola = rucs.slice(); totalCola = cola.length; resultados = []; detenido = false;
+            $('#aTot').text(totalCola); irVista('avance'); avance(); tanda();
+        }
+        function tanda() {
+            if (cola.length === 0 || detenido) return terminar();
+            const t = cola.splice(0, 10), n = Math.ceil((totalCola - cola.length) / 10), tot = Math.ceil(totalCola / 10);
+            $('#aTanda').text('Tanda ' + n + ' de ' + tot);
+            let i = 0;
+            timer = setInterval(function () {
+                if (i >= t.length) { clearInterval(timer); return setTimeout(tanda, 300); }
+                const d = DATOS.find(x => x.ruc === t[i]); i++;
+                const [tipo, dato] = d.sim.split(':');
+                let det = '';
+                if (tipo === 'ok') det = dato + ' cuenta(s) registrada(s)';
+                if (tipo === 'multi') det = dato + ' cuentas registradas: la compañía queda con más de una activa. Dejar solo una activa para poder solicitar facturas';
+                if (tipo === 'nosap') det = 'SAP no devolvió cuentas para el acreedor ' + d.ac + '. Revise el código de acreedor';
+                if (tipo === 'banco') det = 'La cuenta no se creó: el banco ' + dato + ' no está en el catálogo. Agréguelo y reintente';
+                if (tipo === 'excl') det = 'Todas las cuentas son de bancos excluidos (SHM_EXCLUYE_BANCO). Es lo esperado';
+                if (tipo === 'err') det = 'SAP no respondió. Reintente';
+                resultados.push({ ruc: d.ruc, rs: d.rs, tipo, det, cuentas: (tipo === 'ok' || tipo === 'multi') ? parseInt(dato) : 0 });
+                seleccion.delete(d.ruc); avance();
+            }, 200);
+        }
+        function avance() {
+            const p = totalCola ? Math.round(resultados.length * 100 / totalCola) : 0;
+            const ok = resultados.filter(r => r.cuentas > 0).length;
+            $('#barra').css('width', p + '%').text(p + '%'); $('#aProc').text(resultados.length); $('#aOk').text(ok); $('#aNo').text(resultados.length - ok);
+        }
+        function detener() { detenido = true; }
+        function terminar() {
+            const ok = resultados.filter(r => r.tipo === 'ok').length;
+            const rev = resultados.filter(r => ['multi', 'nosap', 'banco'].includes(r.tipo)).length;
+            const err = resultados.filter(r => r.tipo === 'err').length;
+            $('#rOk').text(ok + resultados.filter(r => r.tipo === 'multi').length); $('#rRev').text(rev); $('#rErr').text(err);
+            $('#rCuentas').text(resultados.reduce((a, r) => a + r.cuentas, 0));
+            $('#tbRes').html(resultados.map(r => '<tr><td>' + r.ruc + '</td><td>' + r.rs + '</td><td><span class="badge badge-' + RES[r.tipo][0] + '">' + RES[r.tipo][1] +
+                '</span></td><td class="wrap">' + r.det + '</td></tr>').join(''));
+            $('#btnReint').toggle(err > 0);
+            // las que quedaron con cuentas salen de la lista; las demas guardan su ultimo resultado
+            resultados.forEach(r => {
+                const i = DATOS.findIndex(d => d.ruc === r.ruc);
+                if (r.cuentas > 0) { DATOS.splice(i, 1); hechas++; if (r.tipo === 'multi') revision++; }
+                else { DATOS[i].ult = '<span class="badge badge-' + RES[r.tipo][0] + '">' + RES[r.tipo][1] + '</span> ' + r.det; if (r.tipo !== 'excl' && r.tipo !== 'err') revision++; }
+            });
+            irVista('resultado');
+        }
+        function reintentar() {
+            Swal.fire({ icon: 'success', title: 'Reintento terminado', text: 'Se consultó de nuevo a SAP y la cuenta se registró.', confirmButtonColor: '#28a745' }).then(() => {
+                resultados.filter(r => r.tipo === 'err').forEach(r => { const i = DATOS.findIndex(d => d.ruc === r.ruc); if (i >= 0) { DATOS.splice(i, 1); hechas++; } });
+                volver();
+            });
+        }
+
+        reiniciar();
+    </script>
+</body>
+</html>

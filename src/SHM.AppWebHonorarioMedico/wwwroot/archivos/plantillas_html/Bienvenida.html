@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bienvenido al Portal de Honorarios</title>
+</head>
+<body style="font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.6; color: #333333; max-width: 600px; margin: 0 auto; padding: 0; background-color: #f5f5f5;">
+
+    <div style="background-color: #ffffff; margin: 20px; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);">
+
+        <!-- Header -->
+        <div style="background-color: #5d1665; background-image: linear-gradient(135deg, #5d1665 0%, #8b2472 100%); padding: 30px 20px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px; font-weight: 600;">Honorarios Médicos</h1>
+            <p style="color: rgba(255, 255, 255, 0.9); margin: 10px 0 0 0; font-size: 14px;">Grupo San Pablo</p>
+        </div>
+
+        <div style="padding: 35px 30px;">
+
+            <h2 style="color: #5d1665; margin: 0 0 20px 0; text-align: center; font-size: 22px; font-weight: 600;">Bienvenido al Portal de Honorarios</h2>
+
+            <p style="margin: 0 0 8px 0; font-size: 16px;">
+                Estimado/a <strong style="color: #5d1665;">{{NOMBRE_USUARIO}}</strong>,
+            </p>
+            <p style="margin: 0 0 20px 0; color: #555555; font-size: 15px;">
+                Hemos creado el acceso de <strong style="color: #5d1665;">{{RAZON_SOCIAL}}</strong> al
+                <strong>Portal de Honorarios Médicos</strong>. Desde allí podrá enviar sus comprobantes y revisar el estado de sus pagos.
+            </p>
+
+            <p style="margin: 0 0 10px 0; color: #555555; font-size: 15px;">
+                Para empezar, cree su contraseña con el botón de abajo. Su usuario de ingreso es el RUC de la compañía:
+            </p>
+
+            <!-- Usuario -->
+            <table style="width: 100%; border-collapse: collapse; margin: 10px 0 25px 0;">
+                <tr>
+                    <td style="padding: 12px 15px; background-color: #f8f4f9; font-weight: 600; color: #5d1665; width: 40%; border: 1px solid #e8e0ea;">Usuario</td>
+                    <td style="padding: 12px 15px; background-color: #fafafa; border: 1px solid #eeeeee; font-size: 18px; letter-spacing: 1px;">{{LOGIN_USUARIO}}</td>
+                </tr>
+            </table>
+
+            <div style="text-align: center; margin: 25px 0 10px 0;">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 0 auto;"><tr><td align="center" bgcolor="#5d1665" style="background-color: #5d1665; border-radius: 8px; padding: 16px 40px;"><a href="{{URL_CREAR_CLAVE}}" target="_blank" style="color: #ffffff; font-family: Arial, sans-serif; font-size: 16px; font-weight: bold; text-decoration: none; display: inline-block;"><font color="#ffffff">Crear mi contraseña</font></a></td></tr></table>
+            </div>
+
+            <div style="background-color: #f8f9fa; border-left: 4px solid #5d1665; padding: 12px 15px; margin: 25px 0 5px 0; border-radius: 0 5px 5px 0;">
+                <p style="margin: 0 0 6px 0; color: #666666; font-size: 13px;">
+                    Este enlace es personal y <strong>vence en {{DIAS_VIGENCIA}} días</strong> (hasta el <strong>{{FECHA_VENCE}}</strong>). Solo se puede usar una vez.
+                </p>
+                <p style="margin: 0; color: #666666; font-size: 13px;">
+                    Si vence o no puede abrirlo, use la opción <strong>«¿Olvidaste tu contraseña?»</strong> en la pantalla de ingreso,
+                    o comuníquese con el área de Honorarios Médicos para que le envíen uno nuevo.
+                </p>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div style="background-color: #f8f8f8; padding: 15px 30px; text-align: center; border-top: 1px solid #eeeeee;">
+            <p style="margin: 0 0 10px 0; color: #888888; font-size: 12px;">Este es un correo automático, por favor no respondas a este mensaje.</p>
+            <p style="margin: 0; color: #aaaaaa; font-size: 11px;">© {{ANIO}} Grupo San Pablo. Todos los derechos reservados.</p>
+        </div>
+    </div>
+
+    <div style="text-align: center; padding: 10px 20px 30px 20px;">
+        <p style="margin: 0; color: #999999; font-size: 11px;">Sistema de Honorarios Médicos - Portal Web</p>
+    </div>
+</body>
+</html>

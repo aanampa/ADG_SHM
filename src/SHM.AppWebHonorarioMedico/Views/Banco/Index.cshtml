@@ -32,6 +32,9 @@
                                 <h3 class="card-title">Lista de Bancos</h3>
                             </div>
                             <div class="col-md-6 text-right">
+                                <button type="button" id="btnSincronizarSap" class="btn btn-outline-secondary btn-sm mr-1" onclick="sincronizarSap()">
+                                    <i class="fas fa-sync-alt mr-1"></i>Sincronizar con SAP
+                                </button>
                                 <button type="button" class="btn btn-morado btn-sm" onclick="openCreateModal()">
                                     <i class="fas fa-plus mr-1"></i>Nuevo Banco
                                 </button>
@@ -50,6 +53,8 @@
         </section>
     </div>
 </div>
+
+@Html.AntiForgeryToken()
 
 <!-- Modal Container -->
 <div id="modalContainer"></div>
@@ -136,6 +141,56 @@
                     f_remove_loading();
                     f_alert('e', '', 'Error al cargar el formulario');
                 });
+        }
+
+        // Sincroniza el catalogo de bancos con SAP: crea los que faltan, no modifica los existentes
+        function sincronizarSap() {
+            Swal.fire({
+                icon: "question",
+                title: "Sincronizar bancos con SAP",
+                html: "Se consultar00e1 la lista de bancos en SAP y se crear00e1n los que no est00e9n en el cat00e1logo.<br>Los bancos existentes no se modifican ni se eliminan.",
+                showCancelButton: true,
+                confirmButtonText: "S00ed, sincronizar",
+                cancelButtonText: "Cancelar",
+                confirmButtonColor: "#f26522"
+            }).then(function (r) {
+                if (!r.isConfirmed) return;
+
+                const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+                const btn = document.getElementById("btnSincronizarSap");
+                btn.disabled = true;
+                f_loading();
+
+                fetch('@Url.Action("SincronizarSap")', { method: "POST", headers: { "RequestVerificationToken": token } })
+                    .then(function (response) { return response.json(); })
+                    .then(function (result) {
+                        f_remove_loading();
+                        btn.disabled = false;
+                        if (!result.success) {
+                            Swal.fire({ icon: "error", title: "No se pudo sincronizar", text: result.message, confirmButtonColor: "#dc3545" });
+                            return;
+                        }
+                        var html = "<div style='text-align:left'>" +
+                            "Bancos en SAP: <b>" + result.total + "</b><br>" +
+                            "Creados: <b>" + result.creados + "</b><br>" +
+                            "Ya exist00edan: <b>" + result.existentes + "</b><br>" +
+                            "Con error: <b>" + result.errores + "</b>";
+                        if (result.errores > 0) {
+                            html += "<ul style='margin-top:.5rem;font-size:.85rem'>" + result.detalleErrores.map(function (e) {
+                                return "<li>" + (e.codigo || "") + " " + (e.nombre || "") + ": " + e.mensaje + "</li>";
+                            }).join("") + "</ul>";
+                        }
+                        html += "</div>";
+                        Swal.fire({ icon: result.errores > 0 ? "warning" : "success", title: "Sincronizaci00f3n terminada", html: html,
+                            confirmButtonColor: result.errores > 0 ? "#f26522" : "#28a745" });
+                        refreshList();
+                    })
+                    .catch(function () {
+                        f_remove_loading();
+                        btn.disabled = false;
+                        Swal.fire({ icon: "error", title: "Error", text: "Error al procesar la solicitud", confirmButtonColor: "#dc3545" });
+                    });
+            });
         }
 
         function submitCreate() {

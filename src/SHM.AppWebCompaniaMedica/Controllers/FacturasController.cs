@@ -32,6 +32,7 @@ public class FacturasController : BaseController
     private readonly RheXmlParserService _rheXmlParserService;
     private readonly ISanPabloApiService _sanPabloApiService;
     private readonly ITablaDetalleService _tablaDetalleService;
+    private readonly IEmailService _emailService;
 
     public FacturasController(
         IProduccionService produccionService,
@@ -48,7 +49,8 @@ public class FacturasController : BaseController
         FacturaXmlParserService facturaXmlParserService,
         RheXmlParserService rheXmlParserService,
         ISanPabloApiService sanPabloApiService,
-        ITablaDetalleService tablaDetalleService)
+        ITablaDetalleService tablaDetalleService,
+        IEmailService emailService)
     {
         _produccionService = produccionService;
         _sedeService = sedeService;
@@ -65,6 +67,33 @@ public class FacturasController : BaseController
         _rheXmlParserService = rheXmlParserService;
         _sanPabloApiService = sanPabloApiService;
         _tablaDetalleService = tablaDetalleService;
+        _emailService = emailService;
+    }
+
+    /// <summary>
+    /// Avisa por correo a Honorarios Medicos que la compania envio un comprobante. Usa el parametro
+    /// NOTIFICACION_FACTURA_ENVIADA_EMAILS (vacio = no avisa). Nunca interrumpe el envio de la factura.
+    ///
+    /// <author>ADG Antonio</author>
+    /// <created>2026-11-24</created>
+    /// </summary>
+    private async Task NotificarFacturaEnviadaAsync(ProduccionListaResponseDto produccion, string? serie, string? numero, string? tipoComprobante, DateTime? fechaEmision)
+    {
+        try
+        {
+            var destinatarios = await _parametroService.GetValorByCodigoAsync("NOTIFICACION_FACTURA_ENVIADA_EMAILS");
+            if (string.IsNullOrWhiteSpace(destinatarios)) return;
+
+            await _emailService.EnviarEmailFacturaRecibidaAsync(
+                destinatarios, produccion.RazonSocial ?? "Compañía médica", produccion.Ruc,
+                tipoComprobante, serie, numero, fechaEmision,
+                produccion.NumeroProduccion, produccion.NombreSede, produccion.GuidRegistro,
+                produccion.IdEntidadMedica ?? 0, produccion.IdProduccion);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "No se pudo enviar el aviso de factura recibida. Produccion: {IdProduccion}", produccion.IdProduccion);
+        }
     }
 
     // GET: Facturas/Pendientes
@@ -571,6 +600,7 @@ public class FacturasController : BaseController
                 CuentaCorriente = cuentaCorriente,
                 CuentaCci = cuentaCci,
                 Moneda = moneda,
+                PagoEstado = produccion.PagoEstado,
                 PagoFecha = produccion.PagoFecha,
                 PagoNumeroOperacion = produccion.PagoNumeroOperacion,
                 PagoBanco = produccion.PagoBanco,
@@ -1125,6 +1155,8 @@ public class FacturasController : BaseController
                     return Json(new { success = false, message = $"Error al enviar el comprobante: {errorHhmm}" });
                 }
             }
+
+            await NotificarFacturaEnviadaAsync(produccion, serie, numeroUsuarioFormateado, tipoComprobante, fechaEmision);
 
             return Json(new { success = true, message = "Factura enviada exitosamente" });
         }
@@ -2120,6 +2152,8 @@ public class FacturasController : BaseController
                     return Json(new { success = false, message = $"Error al enviar el comprobante: {errorHhmm}" });
                 }
             }
+
+            await NotificarFacturaEnviadaAsync(produccion, serieUsuario, numeroFormateado, tipoComprobanteUsuario, fechaEmisionUsuario);
 
             _logger.LogInformation("Factura enviada exitosamente desde vista previa. SessionId: {SessionId}", sessionId);
 

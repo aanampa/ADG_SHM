@@ -32,6 +32,8 @@ Abrir `C:\SHM\ServicioPagos\appsettings.json` y reemplazar los valores que dicen
 | `SmtpSettings` | Servidor de correo, usuario, clave y remitente |
 | `SapApi` | URL, usuario y clave de SAP |
 | `AppSettings` → `UrlPortalCompaniaMedica` | URL del Portal de Compañías Médicas (es el botón "Ver en el Portal" del correo) |
+| `AppSettings` → `InstanceName` | `PROD` solo en producción. En pruebas o QA poner `DEV`, `TEST` o `QA` |
+| `AppSettings` → `EmailsDemo` | Correos de prueba (separados por `;`) que reciben los avisos cuando `InstanceName` no es `PROD` |
 
 ## 4. Probarlo antes de instalarlo
 
@@ -153,3 +155,21 @@ dotnet publish SHM.AppServicioPagos/SHM.AppServicioPagos.csproj -c Release -o Se
 ```
 
 Entregar la carpeta `ServicioPagos` generada. El servidor necesita el runtime de .NET 8, el mismo que usan los portales.
+
+---
+
+## Ambientes de prueba: avisos a correos demo
+
+Para que en pruebas o QA **no lleguen correos a las compañías reales**, el servicio revisa `AppSettings:InstanceName` en su `appsettings.json`:
+
+| `InstanceName` | A quién se envía el aviso de pago |
+|----------------|-----------------------------------|
+| `PROD` | A los usuarios y contactos de la compañía |
+| Cualquier otro valor (`DEV`, `TEST`, `QA`, vacío, error de escritura) | Solo a los correos de `AppSettings:EmailsDemo` |
+
+En pruebas el correo sale con el asunto **[PRUEBA] ...** y una franja amarilla que dice a quién habría llegado.
+
+- Si `EmailsDemo` está vacío o sin correos válidos, el aviso **no se envía** y la factura queda pendiente.
+- Al arrancar, el log indica el ambiente y si los avisos son reales o a correos demo.
+- En producción, `InstanceName` debe decir exactamente `PROD`.
+- Lo mismo se aplica al marcar la factura como avisada: en pruebas también queda marcada, para que no se reenvíe en cada ciclo.

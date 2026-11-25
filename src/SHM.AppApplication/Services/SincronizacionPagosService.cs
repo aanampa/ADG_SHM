@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SHM.AppDomain.Constants;
 using SHM.AppDomain.DTOs.PagoSincronizacion;
@@ -37,6 +38,7 @@ public class SincronizacionPagosService : ISincronizacionPagosService
     private readonly IAvisoPagoService _avisoPagoService;
     private readonly IPagoBitacoraService _pagoBitacora;
     private readonly IOrdenPagoRepository _ordenPagoRepository;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<SincronizacionPagosService> _logger;
 
     public SincronizacionPagosService(
@@ -48,6 +50,7 @@ public class SincronizacionPagosService : ISincronizacionPagosService
         IAvisoPagoService avisoPagoService,
         IPagoBitacoraService pagoBitacora,
         IOrdenPagoRepository ordenPagoRepository,
+        IConfiguration configuration,
         ILogger<SincronizacionPagosService> logger)
     {
         _repository = repository;
@@ -58,6 +61,7 @@ public class SincronizacionPagosService : ISincronizacionPagosService
         _avisoPagoService = avisoPagoService;
         _pagoBitacora = pagoBitacora;
         _ordenPagoRepository = ordenPagoRepository;
+        _configuration = configuration;
         _logger = logger;
     }
 
@@ -142,9 +146,9 @@ public class SincronizacionPagosService : ISincronizacionPagosService
                 await NotificarAsync(config, resultado, cancellationToken);
 
             _logger.LogInformation(
-                "Sincronizacion de pagos: pendientes {Pend}, consultadas {Cons}, nuevas pagadas {Pag}, sin acreedor {SinAc}, sin comprobante {SinComp}, errores SAP {Err}, avisos {Avisos} ({Facturas} facturas), avisos con error {AvErr}, sin destinatarios {SinDest}, facturas marcadas {Marcadas}, ordenes pagadas {OrdPag}, aviso {AvisoActivo}, marcado {MarcarPagada}",
+                "Sincronizacion de pagos: pendientes {Pend}, consultadas {Cons}, nuevas pagadas {Pag}, sin acreedor {SinAc}, sin comprobante {SinComp}, sin datos en SAP {SinDatos}, errores SAP {Err}, avisos {Avisos} ({Facturas} facturas), avisos con error {AvErr}, sin destinatarios {SinDest}, facturas marcadas {Marcadas}, ordenes pagadas {OrdPag}, aviso {AvisoActivo}, marcado {MarcarPagada}",
                 resultado.Pendientes, resultado.Consultadas, resultado.NuevasPagadas, resultado.SinAcreedor,
-                resultado.SinComprobante, resultado.ErroresSap, resultado.AvisosEnviados, resultado.FacturasAvisadas,
+                resultado.SinComprobante, resultado.SinDatosSap, resultado.ErroresSap, resultado.AvisosEnviados, resultado.FacturasAvisadas,
                 resultado.AvisosConError, resultado.CompaniasSinDestinatarios, resultado.FacturasMarcadas, resultado.OrdenesPagadas,
                 config.AvisoActivo ? "encendido" : "apagado", config.MarcarPagada ? "encendido" : "apagado");
         }
@@ -171,6 +175,8 @@ public class SincronizacionPagosService : ISincronizacionPagosService
     {
         var pendientes = await _repository.GetPendientesSincronizarAsync();
         resultado.Pendientes = pendientes.Count;
+        _logger.LogInformation("Sincronizacion de pagos: {N} factura(s) por consultar a SAP. IdProduccion: {Ids}",
+            pendientes.Count, pendientes.Count == 0 ? "(ninguna)" : string.Join(", ", pendientes.Select(p => p.IdProduccion)));
         var erroresSeguidos = 0;
 
         foreach (var comp in pendientes)
@@ -193,10 +199,20 @@ public class SincronizacionPagosService : ISincronizacionPagosService
                 continue;
             }
 
-            var datos = await _sapApiService.GetDatosFacturaAsync(
-                comp.CodigoAcreedor, comp.TipoComprobante, comp.Serie, comp.Numero, comp.FechaEmision.Value);
+            var consulta = await _sapApiService.ConsultarDatosFacturaAsync(
+                comp.CodigoAcreedor, comp.TipoComprobante, comp.Serie, comp.Numero, comp.FechaEmision.Value,
+                comp.IdProduccion);
+            var datos = consulta.Datos;
 
-            if (datos == null)
+            if (consulta.NoEncontrado)
+            {
+                // SAP respondio "no hay datos": la consulta funciono, asi que no cuenta como falla ni corta la ejecucion
+                resultado.SinDatosSap++;
+                erroresSeguidos = 0;
+                _logger.LogInformation("Sincronizacion de pagos: SAP no tiene datos del comprobante. IdProduccion {IdProduccion}, {Serie}-{Numero}",
+                    comp.IdProduccion, comp.Serie, comp.Numero);
+            }
+            else if (datos == null)
             {
                 resultado.ErroresSap++;
                 erroresSeguidos++;
@@ -238,8 +254,8 @@ public class SincronizacionPagosService : ISincronizacionPagosService
                 await Task.Delay(config.PausaMs, ct);
         }
 
-        // Si habia pendientes y SAP no respondio ninguna, la ejecucion fallo
-        if (resultado.Pendientes > 0 && resultado.Consultadas == 0 && resultado.ErroresSap > 0)
+        // Si habia pendientes y SAP no respondio ninguna (solo errores reales), la ejecucion fallo
+        if (resultado.Pendientes > 0 && resultado.Consultadas == 0 && resultado.SinDatosSap == 0 && resultado.ErroresSap > 0)
         {
             resultado.Fallo = true;
             resultado.MensajeFallo ??= "SAP no respondió ninguna de las consultas";
@@ -291,6 +307,18 @@ public class SincronizacionPagosService : ISincronizacionPagosService
         }
     }
 
+    /// <summary>Ambiente (AppSettings:InstanceName). Solo "PROD" envia avisos a las companias; cualquier otro valor, o vacio, usa correos demo.</summary>
+    private string Instancia => (_configuration["AppSettings:InstanceName"] ?? "").Trim();
+
+    private bool EsProduccion => string.Equals(Instancia, "PROD", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Correos demo (AppSettings:EmailsDemo, separados por ; o ,). Solo se aceptan valores con @.</summary>
+    private List<string> EmailsDemo => (_configuration["AppSettings:EmailsDemo"] ?? "")
+        .Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Where(e => e.Contains('@'))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
     private async Task NotificarAsync(SincronizacionPagosConfigDto config, ResultadoSincronizacionPagosDto resultado, CancellationToken ct)
     {
         var pendientes = await _repository.GetPendientesNotificarAsync(config.AvisoDesde);
@@ -300,7 +328,33 @@ public class SincronizacionPagosService : ISincronizacionPagosService
             ct.ThrowIfCancellationRequested();
 
             var facturas = grupo.ToList();
+
+            foreach (var f in facturas)
+                _logger.LogInformation(
+                    "Aviso de pago: IdProduccion {IdProduccion}, comprobante {Serie}-{Numero}, pago del {Fecha}, operacion {Operacion}, monto {Monto}. Datos ya guardados en SHM (no se consulta a SAP en este paso)",
+                    f.IdProduccion, f.Serie, f.Numero, f.PagoFecha?.ToString("dd/MM/yyyy") ?? "-", f.PagoNumeroOperacion ?? "-", f.PagoMontoPagado?.ToString("N2") ?? "-");
             var (to, cc) = await ConstruirDestinatariosAsync(grupo.Key);
+            string? notaPrueba = null;
+
+            if (!EsProduccion)
+            {
+                // Ambiente de pruebas: el aviso NO llega a la compania, sino a los correos demo
+                var reales = to.Concat(cc).Select(d => d.Email).ToList();
+                if (EmailsDemo.Count == 0)
+                {
+                    resultado.CompaniasSinDestinatarios++;
+                    _logger.LogWarning("Aviso de pago: ambiente {Instancia} sin correos demo (AppSettings:EmailsDemo). No se envia el aviso de la compania {IdEntidad}; {N} factura(s) quedan pendientes",
+                        Instancia, grupo.Key, facturas.Count);
+                    continue;
+                }
+
+                notaPrueba = $"AMBIENTE DE PRUEBAS ({Instancia}). Este correo no se envió a la compañía. " +
+                             $"Destinatarios reales: {(reales.Count == 0 ? "(ninguno)" : string.Join(", ", reales))}.";
+                to = EmailsDemo.Select(e => (Email: e, Nombre: "Demo")).ToList();
+                cc = new List<(string Email, string Nombre)>();
+                _logger.LogInformation("Aviso de pago en ambiente {Instancia}: se envia a correos demo ({Demo}) en lugar de {Reales}",
+                    Instancia, string.Join(", ", EmailsDemo), reales.Count == 0 ? "(ninguno)" : string.Join(", ", reales));
+            }
 
             if (to.Count == 0)
             {
@@ -311,7 +365,7 @@ public class SincronizacionPagosService : ISincronizacionPagosService
             }
 
             var enviado = await _emailService.EnviarEmailPagoFacturaAsync(
-                to, cc, facturas[0].RazonSocial ?? string.Empty, facturas[0].Ruc, facturas, grupo.Key);
+                to, cc, facturas[0].RazonSocial ?? string.Empty, facturas[0].Ruc, facturas, grupo.Key, notaPrueba);
 
             if (!enviado)
             {

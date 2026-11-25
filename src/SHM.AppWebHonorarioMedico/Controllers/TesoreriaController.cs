@@ -807,7 +807,8 @@ public class TesoreriaController : Controller
                     comp.TipoComprobante,
                     comp.Serie,
                     comp.Numero,
-                    comp.FechaEmision.Value);
+                    comp.FechaEmision.Value,
+                    comp.IdProduccion);
 
                 if (datos != null)
                 {

@@ -38,6 +38,7 @@ public class ProduccionInterfaceService : IProduccionInterfaceService
     private readonly IEntidadCuentaBancariaRepository _entidadCuentaBancariaRepository;
     private readonly IBancoRepository _bancoRepository;
     private readonly IParametroService _parametroService;
+    private readonly ISincronizacionCuentasService _sincronizacionCuentasService;
     private readonly ILogger<ProduccionInterfaceService> _logger;
 
     public ProduccionInterfaceService(
@@ -52,6 +53,7 @@ public class ProduccionInterfaceService : IProduccionInterfaceService
         IEntidadCuentaBancariaRepository entidadCuentaBancariaRepository,
         IBancoRepository bancoRepository,
         IParametroService parametroService,
+        ISincronizacionCuentasService sincronizacionCuentasService,
         ILogger<ProduccionInterfaceService> logger)
     {
         _produccionRepository = produccionRepository;
@@ -65,6 +67,7 @@ public class ProduccionInterfaceService : IProduccionInterfaceService
         _entidadCuentaBancariaRepository = entidadCuentaBancariaRepository;
         _bancoRepository = bancoRepository;
         _parametroService = parametroService;
+        _sincronizacionCuentasService = sincronizacionCuentasService;
         _logger = logger;
     }
 
@@ -787,94 +790,9 @@ public class ProduccionInterfaceService : IProduccionInterfaceService
             return;
         }
 
-        try
-        {
-            var cuentasSap = await _sapApiService.GetCuentasBancariasByAcreedorAsync(codigoAcreedor);
-
-            if (cuentasSap == null || cuentasSap.Count == 0)
-            {
-                _logger.LogDebug("SAP no retorno cuentas bancarias para acreedor {CodigoAcreedor}", codigoAcreedor);
-                return;
-            }
-
-            _logger.LogInformation("Sincronizando {Count} cuentas bancarias del acreedor {CodigoAcreedor} para EntidadMedica {IdEntidad}",
-                cuentasSap.Count, codigoAcreedor, idEntidadMedica);
-
-            // Obtener cuentas ya registradas localmente para esta entidad
-            var cuentasLocales = (await _entidadCuentaBancariaRepository.GetByEntidadIdAsync(idEntidadMedica)).ToList();
-
-            // Obtener codigos de bancos excluidos desde parametro SHM_EXCLUYE_BANCO
-            var parametroExcluye = await _parametroService.GetParametroByCodigoAsync("SHM_EXCLUYE_BANCO");
-            var bancosExcluidos = parametroExcluye?.Valor?
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase)
-                ?? new HashSet<string>();
-
-            if (bancosExcluidos.Count > 0)
-                _logger.LogDebug("Bancos excluidos de sincronizacion (SHM_EXCLUYE_BANCO): {Bancos}", string.Join(", ", bancosExcluidos));
-
-            int creadas = 0;
-            int omitidas = 0;
-
-            foreach (var cuentaSap in cuentasSap)
-            {
-                // Excluir si el banco esta en la lista del parametro SHM_EXCLUYE_BANCO
-                if (!string.IsNullOrWhiteSpace(cuentaSap.CodigoBanco) && bancosExcluidos.Contains(cuentaSap.CodigoBanco))
-                {
-                    _logger.LogDebug("Cuenta {NroCuenta} excluida por parametro SHM_EXCLUYE_BANCO. Banco: {CodigoBanco}",
-                        cuentaSap.NroCuenta, cuentaSap.CodigoBanco);
-                    omitidas++;
-                    continue;
-                }
-
-                // Verificar si ya existe por NroCuenta
-                var yaExiste = cuentasLocales.Any(c =>
-                    string.Equals(c.CuentaCorriente, cuentaSap.NroCuenta, StringComparison.OrdinalIgnoreCase));
-
-                if (yaExiste)
-                {
-                    omitidas++;
-                    continue;
-                }
-
-                // Resolver CodigoBanco -> IdBanco
-                int? idBanco = null;
-                if (!string.IsNullOrWhiteSpace(cuentaSap.CodigoBanco))
-                {
-                    var banco = await _bancoRepository.GetByCodigoAsync(cuentaSap.CodigoBanco);
-                    idBanco = banco?.IdBanco;
-
-                    if (idBanco == null)
-                        _logger.LogWarning("Banco con codigo '{CodigoBanco}' no encontrado localmente para acreedor {CodigoAcreedor}",
-                            cuentaSap.CodigoBanco, codigoAcreedor);
-                }
-
-                var nuevaCuenta = new EntidadCuentaBancaria
-                {
-                    IdEntidad = idEntidadMedica,
-                    IdBanco = idBanco,
-                    CuentaCorriente = cuentaSap.NroCuenta,
-                    CuentaCci = string.IsNullOrWhiteSpace(cuentaSap.NroCtaInterbancaria) ? null : cuentaSap.NroCtaInterbancaria,
-                    Moneda = cuentaSap.Moneda,
-                    Activo = 1,
-                    IdCreador = idCreador
-                };
-
-                await _entidadCuentaBancariaRepository.CreateAsync(nuevaCuenta);
-                creadas++;
-
-                _logger.LogInformation("Cuenta bancaria creada. EntidadMedica: {IdEntidad}, NroCuenta: {NroCuenta}, Banco: {CodigoBanco}",
-                    idEntidadMedica, cuentaSap.NroCuenta, cuentaSap.CodigoBanco);
-            }
-
-            _logger.LogInformation("Sincronizacion de cuentas bancarias completada. Acreedor: {CodigoAcreedor}, Creadas: {Creadas}, Omitidas: {Omitidas}",
-                codigoAcreedor, creadas, omitidas);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error al sincronizar cuentas bancarias del acreedor {CodigoAcreedor} para EntidadMedica {IdEntidad}",
-                codigoAcreedor, idEntidadMedica);
-        }
+        // Servicio unico de sincronizacion de cuentas (nunca lanza: los errores quedan en el resultado y en el log).
+        // La cuenta de un banco que no esta en el catalogo SHM_BANCO no se crea.
+        await _sincronizacionCuentasService.SincronizarEntidadAsync(idEntidadMedica, idCreador);
     }
 
     /// <summary>

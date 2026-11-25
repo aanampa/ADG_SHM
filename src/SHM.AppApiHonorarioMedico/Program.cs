@@ -69,6 +69,9 @@ try
     builder.Services.AddScoped<IArchivoService, ArchivoService>();
     builder.Services.AddScoped<IBancoRepository, BancoRepository>();
     builder.Services.AddScoped<IBancoService, BancoService>();
+    builder.Services.AddScoped<ISincronizacionCuentasRepository, SincronizacionCuentasRepository>();
+    builder.Services.AddScoped<ISincronizacionCuentasService, SincronizacionCuentasService>();
+    builder.Services.AddScoped<ISincronizacionBancosService, SincronizacionBancosService>();
     builder.Services.AddScoped<IProduccionRepository, ProduccionRepository>();
     builder.Services.AddScoped<IProduccionInterfaceService, ProduccionInterfaceService>();
     builder.Services.AddScoped<IParametroRepository, ParametroRepository>();

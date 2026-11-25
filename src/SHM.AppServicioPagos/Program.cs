@@ -47,6 +47,11 @@ try
         ContentRootPath = AppContext.BaseDirectory
     });
 
+    var instancia = (builder.Configuration["AppSettings:InstanceName"] ?? "").Trim();
+    logger.Info("Ambiente (InstanceName): {Instancia}. Avisos de pago a companias: {Modo}",
+        string.IsNullOrEmpty(instancia) ? "(vacio)" : instancia,
+        string.Equals(instancia, "PROD", StringComparison.OrdinalIgnoreCase) ? "REALES" : "a correos demo (AppSettings:EmailsDemo)");
+
     builder.Services.AddWindowsService(options => options.ServiceName = "SHM.ServicioPagos");
 
     builder.Logging.ClearProviders();

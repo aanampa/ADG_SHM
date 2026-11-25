@@ -132,6 +132,11 @@ try
     builder.Services.AddScoped<IRolOpcionService, RolOpcionService>();
     builder.Services.AddScoped<IEntidadCuentaBancariaService, EntidadCuentaBancariaService>();
     builder.Services.AddScoped<IBancoService, BancoService>();
+    builder.Services.AddScoped<ISincronizacionCuentasRepository, SincronizacionCuentasRepository>();
+    builder.Services.AddScoped<ISincronizacionCuentasService, SincronizacionCuentasService>();
+    builder.Services.AddScoped<IEnvioAccesoRepository, EnvioAccesoRepository>();
+    builder.Services.AddScoped<IEnvioAccesoService, EnvioAccesoService>();
+    builder.Services.AddScoped<ISincronizacionBancosService, SincronizacionBancosService>();
     builder.Services.AddScoped<ISedeService, SedeService>();
     builder.Services.AddScoped<IParametroService, ParametroService>();
     builder.Services.AddScoped<IProduccionService, ProduccionService>();

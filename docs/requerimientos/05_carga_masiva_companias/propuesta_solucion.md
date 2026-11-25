@@ -1,5 +1,7 @@
 # Req 05 - Carga masiva de compañías médicas y usuarios: Propuesta de solución
 
+> **Documento de detalle.** La propuesta final de todo el requerimiento está en [propuesta_final.md](propuesta_final.md). Si algo difiere, vale esa.
+
 **Fecha:** 2026-11-20
 **Estado:** Propuesta para validar
 

@@ -12,13 +12,16 @@ public class BancoController : Controller
 {
     private readonly ILogger<BancoController> _logger;
     private readonly IBancoService _bancoService;
+    private readonly ISincronizacionBancosService _sincronizacionBancosService;
 
     public BancoController(
         ILogger<BancoController> logger,
-        IBancoService bancoService)
+        IBancoService bancoService,
+        ISincronizacionBancosService sincronizacionBancosService)
     {
         _logger = logger;
         _bancoService = bancoService;
+        _sincronizacionBancosService = sincronizacionBancosService;
     }
 
     public IActionResult Index()
@@ -58,6 +61,47 @@ public class BancoController : Controller
     {
         var model = new BancoCreateViewModel();
         return PartialView("_CreateModal", model);
+    }
+
+    /// <summary>
+    /// Sincroniza el catalogo de bancos con SAP (COD_BANCOSet): crea los bancos que faltan,
+    /// sin modificar ni eliminar los existentes.
+    ///
+    /// <author>ADG Antonio</author>
+    /// <created>2026-11-22</created>
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SincronizarSap()
+    {
+        try
+        {
+            var idUsuario = GetCurrentUserId();
+            if (idUsuario == 0)
+                return Json(new { success = false, message = "Usuario no autenticado" });
+
+            var resultado = await _sincronizacionBancosService.SincronizarAsync(idUsuario);
+
+            if (!string.IsNullOrEmpty(resultado.MensajeError))
+                return Json(new { success = false, message = resultado.MensajeError });
+
+            return Json(new
+            {
+                success = true,
+                message = "Sincronizacion completada.",
+                total = resultado.TotalProcesados,
+                creados = resultado.CantidadCreados,
+                existentes = resultado.CantidadObviados,
+                errores = resultado.CantidadErrores,
+                detalleErrores = resultado.Detalle.Where(d => d.Estado == "ER")
+                    .Select(d => new { codigo = d.CodigoBanco, nombre = d.NombreBanco, mensaje = d.Mensaje })
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error al sincronizar bancos con SAP");
+            return Json(new { success = false, message = "Error al sincronizar con SAP" });
+        }
     }
 
     [HttpPost]

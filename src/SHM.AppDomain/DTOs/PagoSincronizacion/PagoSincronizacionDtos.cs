@@ -79,6 +79,8 @@ public class ResultadoSincronizacionPagosDto
     public int NuevasPagadas { get; set; }
     public int SinAcreedor { get; set; }
     public int SinComprobante { get; set; }
+    /// <summary>Comprobantes que SAP respondio que no tiene (404 o ZFI/016). No es una falla.</summary>
+    public int SinDatosSap { get; set; }
     /// <summary>Consultas a SAP sin respuesta o con error.</summary>
     public int ErroresSap { get; set; }
     /// <summary>Correos de aviso enviados a companias.</summary>

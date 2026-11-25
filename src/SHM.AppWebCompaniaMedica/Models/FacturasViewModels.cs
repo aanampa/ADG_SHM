@@ -137,6 +137,7 @@ public class DetalleFacturaViewModel
     public string? Moneda { get; set; }
 
     // Datos de pago (sincronizados desde SAP)
+    public string? PagoEstado { get; set; }
     public DateTime? PagoFecha { get; set; }
     public string? PagoNumeroOperacion { get; set; }
     public string? PagoBanco { get; set; }

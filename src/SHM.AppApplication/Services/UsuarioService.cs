@@ -271,6 +271,17 @@ public class UsuarioService : IUsuarioService
         // Limpiar token
         await _usuarioRepository.ClearTokenRecuperacionAsync(usuario.IdUsuario);
 
+        // Primera activacion de un usuario creado por carga masiva (enlace de bienvenida): entra directo, sin clave temporal.
+        // Si las columnas nuevas aun no existen (parche pendiente), no debe impedir el cambio de clave.
+        try
+        {
+            await _usuarioRepository.ActivarAccesoBienvenidaAsync(usuario.IdUsuario);
+        }
+        catch (Exception)
+        {
+            // Solo se pierde la marca de activacion; la clave ya se cambio correctamente
+        }
+
         return (true, null);
     }
 

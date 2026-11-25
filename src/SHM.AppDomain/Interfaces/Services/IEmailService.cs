@@ -169,11 +169,48 @@ public interface IEmailService
         string razonSocial,
         string? ruc,
         List<SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto> facturas,
-        int idEntidadMedica);
+        int idEntidadMedica,
+        string? notaPrueba = null);
 
     /// <summary>
     /// Envia un aviso simple (por ejemplo, una falla de un proceso automatico) a una lista de correos.
     /// Queda registrado en SHM_EMAIL_LOG (tipo ALERTA_PROCESO).
     /// </summary>
     Task<bool> EnviarEmailAlertaProcesoAsync(List<string> destinatarios, string asunto, string mensaje);
+
+    /// <summary>
+    /// Avisa a Honorarios Medicos que una compania medica envio una factura o recibo.
+    /// Los destinatarios vienen del parametro NOTIFICACION_FACTURA_ENVIADA_EMAILS (separados por ; o ,).
+    /// En ambientes distintos de PROD el correo va a AppSettings:EmailsDemo con asunto [PRUEBA].
+    /// Queda registrado en SHM_EMAIL_LOG (tipo FACTURA_RECIBIDA).
+    /// </summary>
+    Task<bool> EnviarEmailFacturaRecibidaAsync(
+        string destinatarios,
+        string razonSocial,
+        string? ruc,
+        string? tipoComprobante,
+        string? serie,
+        string? numero,
+        DateTime? fechaEmision,
+        string? numeroProduccion,
+        string? nombreSede,
+        string? guidProduccion,
+        int idEntidadMedica,
+        int idProduccion);
+
+    /// <summary>
+    /// Correo de bienvenida de una compania cargada masivamente, con un enlace para crear su contrasena (token de recuperacion).
+    /// Registra el envio en SHM_EMAIL_LOG (tipo BIENVENIDA_ACCESO).
+    /// </summary>
+    Task<bool> EnviarEmailBienvenidaAccesoAsync(
+        string emailDestino,
+        string nombreUsuario,
+        string razonSocial,
+        string loginUsuario,
+        string token,
+        int diasVigencia,
+        DateTime fechaVence,
+        int idUsuario,
+        int idEntidadMedica,
+        string? notaPrueba = null);
 }
