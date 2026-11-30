@@ -108,9 +108,7 @@ public static class PagoBitacoraTextos
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    private static string Simbolo(string? moneda) => moneda?.Trim().ToUpperInvariant() == "USD" ? "US$" : "S/";
-
-    private static string Monto(decimal valor, string? moneda) => $"{Simbolo(moneda)} {valor.ToString("N2", Inv)}";
+    // No incluyen importes: SAP no informa cuanto se pago por cada factura (agrupa varias y aplica descuentos).
 
     /// <summary>Tesoreria (o el proceso) registra la factura como pagada.</summary>
     public static string FacturaPagada(PagoPendienteNotificarDto? d)
@@ -118,7 +116,6 @@ public static class PagoBitacoraTextos
         var partes = new List<string>();
         if (d?.PagoFecha != null) partes.Add($"Fecha de pago {d.PagoFecha.Value.ToString("dd/MM/yyyy", Inv)}");
         if (!string.IsNullOrWhiteSpace(d?.PagoNumeroOperacion)) partes.Add($"operación {d!.PagoNumeroOperacion!.Trim()}");
-        if (d?.PagoMontoPagado != null) partes.Add($"monto {Monto(d.PagoMontoPagado.Value, d.Moneda)}");
 
         return partes.Count == 0
             ? "Factura registrada como pagada."
@@ -135,7 +132,6 @@ public static class PagoBitacoraTextos
         var detalle = new List<string>();
         if (!string.IsNullOrWhiteSpace(d?.PagoNumeroOperacion)) detalle.Add($"operación {d!.PagoNumeroOperacion!.Trim()}");
         if (!string.IsNullOrWhiteSpace(d?.PagoBanco)) detalle.Add(d!.PagoBanco!.Trim());
-        if (d?.PagoMontoPagado != null) detalle.Add(Monto(d.PagoMontoPagado.Value, d.Moneda));
 
         return detalle.Count == 0 ? texto + "." : $"{texto} ({string.Join(", ", detalle)}).";
     }

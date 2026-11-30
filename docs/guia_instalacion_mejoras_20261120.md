@@ -120,6 +120,7 @@ Todos están en la carpeta `db/parches/`. **Respetar el orden.** La liberación 
 | **P8** | `patch_20261122_envio_accesos.sql` | Si salió PENDIENTE. **Antes de publicar el Portal Administrativo** | Agrega a `SHM_SEG_USUARIO` las columnas `FECHA_ENVIO_BIENVENIDA` y `FECHA_ACTIVACION`, y los parámetros `CARGA_MASIVA_ENLACE_DIAS` (7) y `CARGA_MASIVA_PAUSA_MS` (1500) | Los SELECT finales devuelven 2 y 2 filas |
 | **P9** | `patch_20261122_menu_envio_accesos.sql` | Si salió PENDIENTE (se puede repetir) | Crea la opción de menú **Enviar Accesos** (Mantenimiento) y la asigna al rol administrador | El SELECT final devuelve 1 fila |
 | **P10** | `patch_20261124_notificacion_factura_enviada.sql` | Si salió PENDIENTE (se puede repetir) | Crea el parámetro `NOTIFICACION_FACTURA_ENVIADA_EMAILS` (vacío). Después cargar los correos de Honorarios separados por `;` | El SELECT final devuelve 1 fila |
+| **P11** | `patch_20261126_bitacora_pago_sin_monto.sql` | **Después** de publicar el Portal Administrativo y el servicio de pagos | Quita el monto de la bitácora de pago ya registrada (guarda un respaldo; el `UPDATE` no hace `COMMIT` solo) | El PASO 4 no devuelve filas |
 
 **Notas**
 - **P8** agrega columnas: si el `ALTER TABLE` falla con `ORA-01430`, la columna ya existía (ignorarlo). El **Portal de Compañías** también usa esas columnas al crear la contraseña, por eso el P8 va antes de publicar los portales.

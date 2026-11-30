@@ -37,8 +37,10 @@ public interface ICargaMasivaCompaniaRepository
     Task<int?> GetIdRolPorCodigoAsync(string codigoRol);
 
     /// <summary>
-    /// Crea la compania y su usuario en una sola transaccion: si falla una, no queda ninguna.
-    /// El usuario se asigna a la compania recien creada.
+    /// Crea la compania, su usuario y sus contactos en una sola transaccion: si falla algo, no queda nada.
+    /// El usuario y los contactos se asignan a la compania recien creada.
     /// </summary>
-    Task<(int IdEntidadMedica, int IdUsuario)> CrearCompaniaYUsuarioAsync(EntidadMedica entidad, Usuario usuario);
+    /// <modified>ADG Antonio - 2026-11-29 - Se crean tambien los contactos</modified>
+    Task<(int IdEntidadMedica, int IdUsuario)> CrearCompaniaYUsuarioAsync(
+        EntidadMedica entidad, Usuario usuario, IReadOnlyCollection<EntidadContacto> contactos);
 }

@@ -9,6 +9,7 @@
 --
 -- Es repetible: no duplica bitacora ni vuelve a cambiar estados ya correctos.
 -- Los registros de bitacora se guardan con usuario 0 (el portal muestra "Sistema").
+-- Los textos no incluyen importes (SAP no informa el monto pagado por factura).
 --
 -- INSTRUCCIONES
 --   1. Conectar como shm_dev. Activar la salida (SQL*Plus: SET SERVEROUTPUT ON;
@@ -59,8 +60,6 @@ DECLARE
     v_forzar         CONSTANT BOOLEAN := FALSE;  -- TRUE = continuar aunque PAGO_ESTADO no sea PAGADA
 
     v_p              SHM_PRODUCCION%ROWTYPE;
-    v_moneda         SHM_ENTIDAD_CUENTA_BANCO.MONEDA%TYPE;
-    v_simbolo        VARCHAR2(5);
     v_partes         VARCHAR2(400);
     v_detalle        VARCHAR2(400);
     v_id_orden       NUMBER;
@@ -87,10 +86,6 @@ DECLARE
         END IF;
     END;
 
-    FUNCTION monto(p_valor NUMBER) RETURN VARCHAR2 IS
-    BEGIN
-        RETURN v_simbolo || ' ' || TO_CHAR(p_valor, 'FM999,999,990.00', 'NLS_NUMERIC_CHARACTERS=''.,''');
-    END;
 BEGIN
     DBMS_OUTPUT.PUT_LINE('Produccion ' || v_id_produccion);
 
@@ -108,12 +103,6 @@ BEGIN
         DBMS_OUTPUT.PUT_LINE('  PAGO_ESTADO no figura PAGADA: no se hizo nada. Sincronice el pago con SAP o use v_forzar = TRUE.');
         RETURN;
     END IF;
-
-    BEGIN
-        SELECT MONEDA INTO v_moneda FROM SHM_ENTIDAD_CUENTA_BANCO WHERE ID_CUENTA_BANCO = v_p.ID_CUENTA_BANCO;
-    EXCEPTION WHEN NO_DATA_FOUND THEN v_moneda := NULL;
-    END;
-    v_simbolo := CASE WHEN UPPER(TRIM(v_moneda)) = 'USD' THEN 'US$' ELSE 'S/' END;
 
     -- --- 1. Estado de la factura ---
     IF v_p.ESTADO = 'FACTURA_ORDEN_PAGO' THEN
@@ -138,9 +127,6 @@ BEGIN
         IF v_p.PAGO_BANCO IS NOT NULL THEN
             v_detalle := v_detalle || CASE WHEN v_detalle IS NOT NULL THEN ', ' END || TRIM(v_p.PAGO_BANCO);
         END IF;
-        IF v_p.PAGO_MONTO_PAGADO IS NOT NULL THEN
-            v_detalle := v_detalle || CASE WHEN v_detalle IS NOT NULL THEN ', ' END || monto(v_p.PAGO_MONTO_PAGADO);
-        END IF;
         bitacora('SHM_PRODUCCION', v_id_produccion, 'ACTUALIZAR_ESTADO_PAGO',
                  'Pago informado por SAP: factura pagada el ' || TO_CHAR(v_p.PAGO_FECHA, 'DD/MM/YYYY') ||
                  CASE WHEN v_detalle IS NOT NULL THEN ' (' || v_detalle || ')' END || '.');
@@ -154,9 +140,6 @@ BEGIN
     IF v_p.PAGO_NUMERO_OPERACION IS NOT NULL THEN
         v_partes := v_partes || CASE WHEN v_partes IS NOT NULL THEN ', ' END ||
                     UNISTR('operaci\00F3n') || ' ' || TRIM(v_p.PAGO_NUMERO_OPERACION);
-    END IF;
-    IF v_p.PAGO_MONTO_PAGADO IS NOT NULL THEN
-        v_partes := v_partes || CASE WHEN v_partes IS NOT NULL THEN ', ' END || 'monto ' || monto(v_p.PAGO_MONTO_PAGADO);
     END IF;
     bitacora('SHM_PRODUCCION', v_id_produccion, 'FACTURA_PAGADA',
              CASE WHEN v_partes IS NULL THEN 'Factura registrada como pagada.' ELSE 'Factura pagada. ' || v_partes || '.' END);

@@ -13,12 +13,14 @@ namespace SHM.AppApplication.Services;
 
 /// <summary>
 /// Carga masiva de companias medicas y su usuario desde un archivo CSV.
-/// Una fila = una compania + un usuario externo (login = RUC, rol COMPANIA_MEDICA).
+/// Una fila = una compania + un usuario externo (login = RUC, rol COMPANIA_MEDICA)
+/// y hasta 2 contactos opcionales (columnas C1_* y C2_*).
 /// La compania que ya existe se omite sin modificar nada. No se envian correos:
 /// las credenciales se envian en un paso aparte.
 ///
 /// <author>ADG Antonio</author>
 /// <created>2026-11-20</created>
+/// <modified>ADG Antonio - 2026-11-29 - Carga de 2 contactos por compania</modified>
 /// </summary>
 public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
 {
@@ -39,7 +41,9 @@ public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
     {
         "RUC", "RAZON_SOCIAL", "CODIGO_ENTIDAD", "TIPO_ENTIDAD_MEDICA", "CODIGO_ACREEDOR", "CODIGO_CORRENTISTA",
         "DIRECCION", "TELEFONO", "CELULAR", "EMAIL", "NOMBRES", "APELLIDO_PATERNO", "APELLIDO_MATERNO",
-        "NUMERO_DOCUMENTO", "CELULAR_USUARIO", "CARGO"
+        "NUMERO_DOCUMENTO", "CELULAR_USUARIO", "CARGO",
+        "C1_NOMBRE", "C1_APELLIDO_PATERNO", "C1_APELLIDO_MATERNO", "C1_EMAIL", "C1_TELEFONO", "C1_CARGO",
+        "C2_NOMBRE", "C2_APELLIDO_PATERNO", "C2_APELLIDO_MATERNO", "C2_EMAIL", "C2_TELEFONO", "C2_CARGO"
     };
 
     private readonly ICargaMasivaCompaniaRepository _repository;
@@ -101,6 +105,16 @@ public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
         string Valor(List<string> reg, string columna) =>
             indices.TryGetValue(columna, out var pos) && pos < reg.Count ? reg[pos] : string.Empty;
 
+        CargaMasivaContactoDto LeerContacto(List<string> reg, string prefijo) => new()
+        {
+            Nombre = Valor(reg, prefijo + "NOMBRE"),
+            ApellidoPaterno = Valor(reg, prefijo + "APELLIDO_PATERNO"),
+            ApellidoMaterno = Valor(reg, prefijo + "APELLIDO_MATERNO"),
+            Email = Valor(reg, prefijo + "EMAIL"),
+            Telefono = Valor(reg, prefijo + "TELEFONO"),
+            Cargo = Valor(reg, prefijo + "CARGO")
+        };
+
         for (var r = 1; r < registros.Count; r++)
         {
             var reg = registros[r];
@@ -124,7 +138,9 @@ public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
                 ApellidoMaterno = Valor(reg, "APELLIDO_MATERNO"),
                 NumeroDocumento = Valor(reg, "NUMERO_DOCUMENTO"),
                 CelularUsuario = Valor(reg, "CELULAR_USUARIO"),
-                Cargo = Valor(reg, "CARGO")
+                Cargo = Valor(reg, "CARGO"),
+                Contacto1 = LeerContacto(reg, "C1_"),
+                Contacto2 = LeerContacto(reg, "C2_")
             });
         }
 
@@ -220,7 +236,9 @@ public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
         {
             "20100012345", "CLINICA EJEMPLO S.A.C.", "C0101", "C", "3000001201", "",
             "AV. EJEMPLO 123", "014445555", "987654321", "admin@ejemplo.pe", "JUAN", "PEREZ", "LOPEZ",
-            "12345678", "987654321", "ADMINISTRADOR"
+            "12345678", "987654321", "ADMINISTRADOR",
+            "MARIA", "TORRES", "RUIZ", "mtorres@ejemplo.pe", "987654321", "CONTADORA",
+            "", "", "", "", "", ""
         }));
         return sb.ToString();
     }
@@ -368,7 +386,66 @@ public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
         f.NumeroDocumento = (f.NumeroDocumento ?? string.Empty).Trim();
         f.CelularUsuario = (f.CelularUsuario ?? string.Empty).Trim();
         f.Cargo = (f.Cargo ?? string.Empty).Trim();
+        f.Contacto1 = Normalizar(f.Contacto1);
+        f.Contacto2 = Normalizar(f.Contacto2);
     }
+
+    private static CargaMasivaContactoDto Normalizar(CargaMasivaContactoDto? c)
+    {
+        c ??= new CargaMasivaContactoDto();
+        c.Nombre = (c.Nombre ?? string.Empty).Trim();
+        c.ApellidoPaterno = (c.ApellidoPaterno ?? string.Empty).Trim();
+        c.ApellidoMaterno = (c.ApellidoMaterno ?? string.Empty).Trim();
+        c.Email = (c.Email ?? string.Empty).Trim();
+        c.Telefono = (c.Telefono ?? string.Empty).Trim();
+        c.Cargo = (c.Cargo ?? string.Empty).Trim();
+        return c;
+    }
+
+    /// <summary>
+    /// El contacto es opcional. Si tiene nombre, el correo es obligatorio. Si trae otros datos
+    /// sin nombre se informa como error para que no se pierdan sin aviso.
+    /// </summary>
+    private static void ValidarContacto(List<string> errores, CargaMasivaContactoDto c, int numero)
+    {
+        var valores = new[] { c.Nombre, c.ApellidoPaterno, c.ApellidoMaterno, c.Email, c.Telefono, c.Cargo };
+        if (valores.All(v => v.Length == 0)) return;
+
+        var propios = new List<string>();
+
+        if (c.Nombre.Length == 0) propios.Add("tiene datos pero falta el nombre");
+        else
+        {
+            Opcional(propios, c.Nombre, "el nombre", 200);
+            if (c.Email.Length == 0) propios.Add("falta el correo");
+        }
+
+        if (c.Email.Length > 100) propios.Add("el correo excede 100 caracteres");
+        else if (c.Email.Length > 0 && !EmailRegex.IsMatch(c.Email)) propios.Add("correo con formato inválido");
+
+        Opcional(propios, c.ApellidoPaterno, "el apellido paterno", 100);
+        Opcional(propios, c.ApellidoMaterno, "el apellido materno", 100);
+        Opcional(propios, c.Telefono, "el teléfono", 10);
+        Opcional(propios, c.Cargo, "el cargo", 120);
+
+        errores.AddRange(propios.Select(p => $"Contacto {numero}: {p}"));
+    }
+
+    private static List<EntidadContacto> ConstruirContactos(CargaMasivaCompaniaFilaDto fila, int idCreador) =>
+        new[] { fila.Contacto1, fila.Contacto2 }
+            .Where(c => c.Nombre.Length > 0)
+            .Select(c => new EntidadContacto
+            {
+                Nombres = c.Nombre,
+                ApellidoPaterno = NullSiVacio(c.ApellidoPaterno),
+                ApellidoMaterno = NullSiVacio(c.ApellidoMaterno),
+                Email = c.Email,
+                Celular = NullSiVacio(c.Telefono),
+                Cargo = NullSiVacio(c.Cargo),
+                IdCreador = idCreador,
+                Activo = 1
+            })
+            .ToList();
 
     private static List<string> ValidarCampos(CargaMasivaCompaniaFilaDto f, HashSet<string> tipos)
     {
@@ -403,6 +480,12 @@ public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
         Opcional(e, f.NumeroDocumento, "el número de documento", 20);
         Opcional(e, f.CelularUsuario, "el celular del usuario", 10);
         Opcional(e, f.Cargo, "el cargo", 120);
+
+        ValidarContacto(e, f.Contacto1, 1);
+        ValidarContacto(e, f.Contacto2, 2);
+        if (f.Contacto1.Email.Length > 0 &&
+            string.Equals(f.Contacto1.Email, f.Contacto2.Email, StringComparison.OrdinalIgnoreCase))
+            e.Add("Los contactos 1 y 2 tienen el mismo correo");
 
         return e;
     }
@@ -482,13 +565,14 @@ public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
                     FlagPasswordTemporal = 1
                 };
 
-                var (idEntidad, _) = await _repository.CrearCompaniaYUsuarioAsync(entidad, usuario);
+                var contactos = ConstruirContactos(fila, idCreador);
+                var (idEntidad, _) = await _repository.CrearCompaniaYUsuarioAsync(entidad, usuario, contactos);
 
                 var advertencia = fila.Estado == EstadoCargaMasiva.Advertencia ? fila.Mensaje : string.Empty;
                 Marcar(fila, EstadoCargaMasiva.Creada,
                     advertencia.Length > 0 ? advertencia.Replace("Se crea. ", "Creada. ") : "Creada");
 
-                await RegistrarBitacoraAsync(idEntidad, fila, idCreador);
+                await RegistrarBitacoraAsync(idEntidad, fila, contactos.Count, idCreador);
             }
             catch (Exception ex)
             {
@@ -504,7 +588,7 @@ public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
         return validadas;
     }
 
-    private async Task RegistrarBitacoraAsync(int idEntidad, CargaMasivaCompaniaFilaDto fila, int idCreador)
+    private async Task RegistrarBitacoraAsync(int idEntidad, CargaMasivaCompaniaFilaDto fila, int totalContactos, int idCreador)
     {
         try
         {
@@ -513,7 +597,7 @@ public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
                 Entidad = "SHM_ENTIDAD_MEDICA",
                 IdEntidad = idEntidad,
                 Accion = "CARGA_MASIVA",
-                Descripcion = $"Carga masiva: compañía {fila.CodigoEntidad} (RUC {fila.Ruc}) y usuario creados",
+                Descripcion = $"Carga masiva: compañía {fila.CodigoEntidad} (RUC {fila.Ruc}) y usuario creados. Contactos: {totalContactos}",
                 FechaAccion = DateTime.Now
             }, idCreador);
         }

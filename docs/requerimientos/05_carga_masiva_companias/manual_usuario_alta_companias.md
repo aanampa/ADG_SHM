@@ -74,10 +74,27 @@ Cuando se incorpora un grupo de compañías médicas (por ejemplo, 400), no se r
 | NOMBRES*, APELLIDO_PATERNO* | Datos del usuario principal |
 | APELLIDO_MATERNO, NUMERO_DOCUMENTO, CELULAR_USUARIO, CARGO | Datos opcionales del usuario |
 
+**Contactos de la compañía** (puede registrar hasta 2; no son obligatorios). Las columnas del primero empiezan con `C1_` y las del segundo con `C2_`. Los contactos reciben copia de los correos que el sistema envía a la compañía, como el aviso de pago. No tienen usuario ni contraseña.
+
+| Columna | Qué es |
+|---------|--------|
+| C1_NOMBRE, C2_NOMBRE | Nombre del contacto |
+| C1_EMAIL, C2_EMAIL | Correo del contacto. **Obligatorio si puso el nombre**. Un solo correo por celda |
+| C1_APELLIDO_PATERNO, C1_APELLIDO_MATERNO (igual con C2_) | Opcionales |
+| C1_TELEFONO, C2_TELEFONO | Opcional. Máximo 10 caracteres |
+| C1_CARGO, C2_CARGO | Opcional |
+
+La fila queda con **Error** (no se crea la compañía) si:
+- un contacto tiene nombre y no tiene correo;
+- un contacto tiene algún dato y no tiene nombre;
+- un correo está mal escrito o hay dos correos en la misma celda;
+- los dos contactos tienen el mismo correo;
+- un dato es demasiado largo (por ejemplo, un teléfono de más de 10 caracteres).
+
 Reglas:
 - Máximo de filas y tamaño: el que indica la pantalla (debajo del recuadro de carga).
 - Si el correo ya lo usa otro usuario, **no se bloquea**: se crea igual y se muestra una advertencia.
-- Si una compañía ya existe (por ejemplo, porque venía en el archivo de otra sede), **se omite y no se modifica**.
+- Si una compañía ya existe (por ejemplo, porque venía en el archivo de otra sede), **se omite y no se modifica**; tampoco se le agregan contactos.
 
 > **Captura 2.1 (pegar aquí):** la pantalla inicial de Carga Masiva, con el recuadro para arrastrar el archivo y los botones **Descargar plantilla** y **Validar archivo**.
 

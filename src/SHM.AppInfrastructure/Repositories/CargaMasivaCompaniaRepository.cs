@@ -106,7 +106,8 @@ public class CargaMasivaCompaniaRepository : ICargaMasivaCompaniaRepository
         return await connection.QueryFirstOrDefaultAsync<int?>(sql, new { Codigo = codigoRol });
     }
 
-    public async Task<(int IdEntidadMedica, int IdUsuario)> CrearCompaniaYUsuarioAsync(EntidadMedica entidad, Usuario usuario)
+    public async Task<(int IdEntidadMedica, int IdUsuario)> CrearCompaniaYUsuarioAsync(
+        EntidadMedica entidad, Usuario usuario, IReadOnlyCollection<EntidadContacto> contactos)
     {
         using var connection = new OracleConnection(_connectionString);
         await connection.OpenAsync();
@@ -172,6 +173,29 @@ public class CargaMasivaCompaniaRepository : ICargaMasivaCompaniaRepository
             pUsuario.Add("IdUsuario", dbType: System.Data.DbType.Int32, direction: System.Data.ParameterDirection.Output);
             await connection.ExecuteAsync(sqlUsuario, pUsuario, transaction);
             var idUsuario = pUsuario.Get<int>("IdUsuario");
+
+            var sqlContacto = @"
+                INSERT INTO SHM_ENTIDAD_CONTACTO (
+                    ID_ENTIDAD_CONTACTO, ID_ENTIDAD_MEDICA, APELLIDO_PATERNO, APELLIDO_MATERNO, NOMBRES,
+                    CELULAR, EMAIL, CARGO, GUID_REGISTRO, ACTIVO, ID_CREADOR, FECHA_CREACION
+                ) VALUES (
+                    SHM_ENTIDAD_CONTACTO_SEQ.NEXTVAL, :IdEntidadMedica, :ApellidoPaterno, :ApellidoMaterno, :Nombres,
+                    :Celular, :Email, :Cargo, SYS_GUID(), 1, :IdCreador, SYSDATE
+                )";
+
+            foreach (var contacto in contactos)
+            {
+                var pContacto = new DynamicParameters();
+                pContacto.Add("IdEntidadMedica", idEntidad);
+                pContacto.Add("ApellidoPaterno", contacto.ApellidoPaterno);
+                pContacto.Add("ApellidoMaterno", contacto.ApellidoMaterno);
+                pContacto.Add("Nombres", contacto.Nombres);
+                pContacto.Add("Celular", contacto.Celular);
+                pContacto.Add("Email", contacto.Email);
+                pContacto.Add("Cargo", contacto.Cargo);
+                pContacto.Add("IdCreador", contacto.IdCreador);
+                await connection.ExecuteAsync(sqlContacto, pContacto, transaction);
+            }
 
             transaction.Commit();
             return (idEntidad, idUsuario);

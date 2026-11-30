@@ -32,11 +32,32 @@ public class CargaMasivaCompaniaFilaDto
     public string CelularUsuario { get; set; } = string.Empty;
     public string Cargo { get; set; } = string.Empty;
 
+    // Contactos de la compania (opcionales, columnas C1_* y C2_*)
+    public CargaMasivaContactoDto Contacto1 { get; set; } = new();
+    public CargaMasivaContactoDto Contacto2 { get; set; } = new();
+
     /// <summary>Ver <see cref="SHM.AppDomain.Constants.EstadoCargaMasiva"/>.</summary>
     public string Estado { get; set; } = string.Empty;
 
     /// <summary>Detalle del error, advertencia u omision.</summary>
     public string Mensaje { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Contacto de una compania dentro de una fila del archivo. Es opcional;
+/// si tiene nombre, el correo es obligatorio.
+///
+/// <author>ADG Antonio</author>
+/// <created>2026-11-29</created>
+/// </summary>
+public class CargaMasivaContactoDto
+{
+    public string Nombre { get; set; } = string.Empty;
+    public string ApellidoPaterno { get; set; } = string.Empty;
+    public string ApellidoMaterno { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Telefono { get; set; } = string.Empty;
+    public string Cargo { get; set; } = string.Empty;
 }
 
 /// <summary>
