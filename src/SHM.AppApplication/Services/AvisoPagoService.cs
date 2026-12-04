@@ -1,3 +1,4 @@
+using SHM.AppDomain.DTOs.PagoSincronizacion;
 using SHM.AppDomain.Constants;
 using Microsoft.Extensions.Logging;
 using SHM.AppDomain.Interfaces.Repositories;
@@ -22,6 +23,7 @@ public class AvisoPagoService : IAvisoPagoService
     private readonly IEntidadContactoRepository _contactoRepository;
     private readonly IEmailService _emailService;
     private readonly IPagoBitacoraService _pagoBitacora;
+    private readonly IProduccionPagoRepository _pagoRepository;
     private readonly ILogger<AvisoPagoService> _logger;
 
     public AvisoPagoService(
@@ -31,8 +33,10 @@ public class AvisoPagoService : IAvisoPagoService
         IEntidadContactoRepository contactoRepository,
         IEmailService emailService,
         IPagoBitacoraService pagoBitacora,
+        IProduccionPagoRepository pagoRepository,
         ILogger<AvisoPagoService> logger)
     {
+        _pagoRepository = pagoRepository;
         _repository = repository;
         _produccionRepository = produccionRepository;
         _usuarioRepository = usuarioRepository;
@@ -63,6 +67,22 @@ public class AvisoPagoService : IAvisoPagoService
             .ToList();
 
         return (to, cc);
+    }
+
+    public async Task AgregarDetalleAsync(List<PagoPendienteNotificarDto> facturas)
+    {
+        var ids = facturas.Select(f => f.IdProduccion).ToList();
+        var detalles = (await _pagoRepository.GetDetallesPagoAsync(ids)).ToDictionary(d => d.IdProduccion);
+        if (detalles.Count == 0) return;
+
+        var descuentos = (await _pagoRepository.GetDescuentosPorLoteAsync(detalles.Keys)).ToLookup(d => d.IdProduccion);
+
+        foreach (var factura in facturas)
+        {
+            if (!detalles.TryGetValue(factura.IdProduccion, out var detalle)) continue;
+            detalle.Descuentos = descuentos[factura.IdProduccion].ToList();
+            factura.Detalle = detalle;
+        }
     }
 
     public async Task<AvisoPagoInfoDto?> GetInfoAsync(int idProduccion)
@@ -97,7 +117,7 @@ public class AvisoPagoService : IAvisoPagoService
         if (info == null)
             return Falla("No se encontró la factura.");
         if (!info.Pagada)
-            return Falla("La factura aún no figura como pagada por SAP. Sincronice el pago con SAP antes de avisar.");
+            return Falla("La factura aún no figura como pagada.");
         if (info.FechaAviso.HasValue && !reenviar)
             return Falla($"Ya se avisó el pago el {info.FechaAviso.Value:dd/MM/yyyy HH:mm}.");
         if (info.Destinatarios.Count == 0)
@@ -108,9 +128,10 @@ public class AvisoPagoService : IAvisoPagoService
             return Falla("No se encontraron los datos del pago de la factura.");
 
         var (to, cc) = await ConstruirDestinatariosAsync(datos.IdEntidadMedica);
+        await AgregarDetalleAsync(new List<PagoPendienteNotificarDto> { datos });
 
         var enviado = await _emailService.EnviarEmailPagoFacturaAsync(
-            to, cc, datos.RazonSocial ?? string.Empty, datos.Ruc, new List<SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto> { datos },
+            to, cc, datos.RazonSocial ?? string.Empty, datos.Ruc, new List<PagoPendienteNotificarDto> { datos },
             datos.IdEntidadMedica);
 
         if (!enviado)

@@ -43,4 +43,10 @@ public interface IAvisoPagoService
     /// Envia el aviso de una factura. Si ya se aviso antes, solo lo reenvia cuando reenviar = true.
     /// </summary>
     Task<AvisoPagoResultadoDto> EnviarAsync(int idProduccion, int idUsuario, bool reenviar);
+
+    /// <summary>
+    /// Completa el pago informado por HHMM (importes y descuentos) de las facturas que lo tengan.
+    /// Lanza excepcion si no se puede leer: es preferible no avisar a enviar un correo incompleto.
+    /// </summary>
+    Task AgregarDetalleAsync(List<SHM.AppDomain.DTOs.PagoSincronizacion.PagoPendienteNotificarDto> facturas);
 }

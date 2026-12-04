@@ -48,4 +48,9 @@ public interface IPagoSincronizacionRepository
     /// Cantidad de facturas activas de una orden de pago.
     /// </summary>
     Task<int> GetCantidadFacturasOrdenAsync(int idOrdenPago);
+
+    /// <summary>
+    /// Facturas en FACTURA_PAGADA con pago informado por HHMM que aun no se avisaron a la compania.
+    /// </summary>
+    Task<List<PagoPendienteNotificarDto>> GetPendientesNotificarHhmmAsync(DateTime? pagadasDesde);
 }

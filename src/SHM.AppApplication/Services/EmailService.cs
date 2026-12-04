@@ -833,9 +833,13 @@ public class EmailService : IEmailService
         if (!string.IsNullOrWhiteSpace(notaPrueba))
             subject = "[PRUEBA] " + subject;
 
+        // Pagos informados por HHMM: correo con importes y descuentos. Los antiguos de SAP, sin importes
+        var detalles = facturas.Where(x => x.Detalle != null).Select(x => x.Detalle!).ToList();
+        var conDetalle = detalles.Count == facturas.Count;
+
         try
         {
-            var templatePath = ObtenerRutaPlantilla("PagoFactura.html");
+            var templatePath = ObtenerRutaPlantilla(conDetalle ? CorreoPagoDetalle.Plantilla : "PagoFactura.html");
             if (!File.Exists(templatePath))
             {
                 _logger.LogError("No se encontro la plantilla de email: {TemplatePath}", templatePath);
@@ -844,13 +848,15 @@ public class EmailService : IEmailService
 
             var plural = facturas.Count > 1;
             var body = await File.ReadAllTextAsync(templatePath);
+            if (conDetalle)
+                body = CorreoPagoDetalle.Aplicar(body, razonSocial, ruc, detalles);
             body = body.Replace("{{TITULO}}", plural ? "Sus facturas han sido pagadas" : "Su factura ha sido pagada")
                        .Replace("{{NOMBRE_DESTINATARIO}}", WebUtility.HtmlEncode(razonSocial))
                        .Replace("{{INTRO}}", plural
                            ? "Le informamos que los siguientes comprobantes han sido pagados"
                            : "Le informamos que el siguiente comprobante ha sido pagado")
                        .Replace("{{RUC_TEXTO}}", string.IsNullOrWhiteSpace(ruc) ? "" : $" (RUC <strong>{WebUtility.HtmlEncode(ruc)}</strong>)")
-                       .Replace("{{COMPROBANTES}}", plural ? ConstruirTablaPagos(facturas) : ConstruirBloquePago(facturas[0]))
+                       .Replace("{{COMPROBANTES}}", conDetalle ? "" : plural ? ConstruirTablaPagos(facturas) : ConstruirBloquePago(facturas[0]))
                        .Replace("{{URL_SISTEMA}}", _configuration["AppSettings:UrlPortalCompaniaMedica"] ?? "")
                        .Replace("{{ANIO}}", DateTime.Now.Year.ToString());
 

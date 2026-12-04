@@ -413,6 +413,20 @@
                                     </div>
                                 }
 
+                                @if (ViewBag.DetallePago is SHM.AppDomain.DTOs.PagoInterface.DetallePagoDto detallePago)
+                                {
+                                    <hr class="my-2" />
+                                    <div class="section-title">
+                                        <i class="fas fa-money-check-alt mr-1"></i>Datos del Pago
+                                    </div>
+                                    <small class="text-muted d-block mb-2">
+                                        @(detallePago.FechaNotificacion.HasValue
+                                            ? "Aviso enviado a la compañía: " + detallePago.FechaNotificacion.Value.ToString("dd/MM/yyyy HH:mm")
+                                            : "Aún no se avisó el pago a la compañía.")
+                                    </small>
+                                    <partial name="_DetallePago" model="detallePago" />
+                                }
+
                                 @if (SHM.AppDomain.Constants.EstadoPagoSap.EsPagado(Model.PagoEstado))
                                 {
                                     <div class="mt-2">
@@ -569,7 +583,7 @@
                     if (!info.pagada) {
                         if (btn) btn.disabled = false;
                         Swal.fire({ icon: 'warning', title: 'Factura no pagada',
-                            text: 'SAP aún no informa esta factura como pagada. Sincronice el pago con SAP antes de avisar.',
+                            text: 'La factura aún no figura como pagada.',
                             confirmButtonColor: '#f26522' });
                         return;
                     }

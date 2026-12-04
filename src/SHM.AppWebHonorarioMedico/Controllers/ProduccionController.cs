@@ -23,6 +23,7 @@ public class ProduccionController : Controller
 {
     private readonly ILogger<ProduccionController> _logger;
     private readonly IProduccionService _produccionService;
+    private readonly IDetallePagoService _detallePagoService;
     private readonly ITablaDetalleService _tablaDetalleService;
     private readonly IArchivoService _archivoService;
     private readonly IArchivoComprobanteService _archivoComprobanteService;
@@ -50,8 +51,10 @@ public class ProduccionController : Controller
         ISanPabloApiService sanPabloApiService,
         IUsuarioService usuarioService,
         IEmailLogRepository emailLogRepository,
-        IAvisoPagoService avisoPagoService)
+        IAvisoPagoService avisoPagoService,
+        IDetallePagoService detallePagoService)
     {
+        _detallePagoService = detallePagoService;
         _avisoPagoService = avisoPagoService;
         _logger = logger;
         _produccionService = produccionService;
@@ -260,6 +263,9 @@ public class ProduccionController : Controller
                 tieneUsuariosExternos = usuariosEntidad.Any(u => u.TipoUsuario == "E");
             }
             ViewBag.TieneUsuariosExternos = tieneUsuariosExternos;
+
+            // Pago informado por HHMM (Req 08)
+            ViewBag.DetallePago = await _detallePagoService.ObtenerAsync(produccion.IdProduccion);
 
             return View(produccion);
         }

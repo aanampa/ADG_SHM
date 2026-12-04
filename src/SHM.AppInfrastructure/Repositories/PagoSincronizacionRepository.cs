@@ -20,6 +20,7 @@ public class PagoSincronizacionRepository : IPagoSincronizacionRepository
     private const string SelectDatosPago = @"
             SELECT p.ID_PRODUCCION          AS IdProduccion,
                    p.ID_ENTIDAD_MEDICA      AS IdEntidadMedica,
+                   p.ID_SEDE                AS IdSede,
                    em.RAZON_SOCIAL          AS RazonSocial,
                    em.RUC                   AS Ruc,
                    p.TIPO_COMPROBANTE       AS TipoComprobante,
@@ -101,6 +102,30 @@ public class PagoSincronizacionRepository : IPagoSincronizacionRepository
         }
 
         sql += " ORDER BY p.ID_ENTIDAD_MEDICA, p.ID_PRODUCCION";
+
+        return (await connection.QueryAsync<PagoPendienteNotificarDto>(sql, parametros)).ToList();
+    }
+
+    public async Task<List<PagoPendienteNotificarDto>> GetPendientesNotificarHhmmAsync(DateTime? pagadasDesde)
+    {
+        using var connection = new OracleConnection(_connectionString);
+
+        // PAGO_FLG_ESTADO solo lo llena el API de pagos: los pagos antiguos de SAP no se avisan por aqui
+        var sql = SelectDatosPago + @"
+             WHERE p.ACTIVO = 1
+               AND p.ESTADO = 'FACTURA_PAGADA'
+               AND p.PAGO_FLG_ESTADO = :Pagado
+               AND p.PAGO_FECHA_NOTIFICACION IS NULL";
+
+        var parametros = new DynamicParameters();
+        parametros.Add("Pagado", SHM.AppDomain.Constants.EstadoPagoHhmm.Pagado);
+        if (pagadasDesde.HasValue)
+        {
+            sql += " AND p.PAGO_FECHA >= :Desde";
+            parametros.Add("Desde", pagadasDesde.Value.Date);
+        }
+
+        sql += " ORDER BY p.ID_ENTIDAD_MEDICA, p.ID_SEDE, p.ID_PRODUCCION";
 
         return (await connection.QueryAsync<PagoPendienteNotificarDto>(sql, parametros)).ToList();
     }

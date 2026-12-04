@@ -108,6 +108,9 @@ try
     builder.Services.AddScoped<IUsuarioSedeRepository, UsuarioSedeRepository>();
     builder.Services.AddScoped<IParametroRepository, ParametroRepository>();
     builder.Services.AddScoped<IProduccionRepository, ProduccionRepository>();
+    // Pago informado por HHMM (Req 08)
+    builder.Services.AddScoped<IProduccionPagoRepository, ProduccionPagoRepository>();
+    builder.Services.AddScoped<IDetallePagoService, DetallePagoService>();
     builder.Services.AddScoped<IArchivoRepository, ArchivoRepository>();
     builder.Services.AddScoped<IArchivoComprobanteRepository, ArchivoComprobanteRepository>();
     builder.Services.AddScoped<IEmailLogRepository, EmailLogRepository>();

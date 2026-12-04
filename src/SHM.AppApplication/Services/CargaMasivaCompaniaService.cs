@@ -234,7 +234,7 @@ public class CargaMasivaCompaniaService : ICargaMasivaCompaniaService
         sb.AppendLine(string.Join(";", ColumnasPlantilla));
         sb.AppendLine(string.Join(";", new[]
         {
-            "20100012345", "CLINICA EJEMPLO S.A.C.", "C0101", "C", "3000001201", "",
+            "20100012345", "CLINICA EJEMPLO S.A.C.", "C0101", "1", "3000001201", "",
             "AV. EJEMPLO 123", "014445555", "987654321", "admin@ejemplo.pe", "JUAN", "PEREZ", "LOPEZ",
             "12345678", "987654321", "ADMINISTRADOR",
             "MARIA", "TORRES", "RUIZ", "mtorres@ejemplo.pe", "987654321", "CONTADORA",

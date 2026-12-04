@@ -35,6 +35,7 @@ public class TesoreriaController : Controller
     private readonly IOrdenPagoProduccionRepository _ordenPagoProduccionRepository;
     private readonly IOrdenPagoLiberacionService _ordenPagoLiberacionService;
     private readonly IPagoBitacoraService _pagoBitacoraService;
+    private readonly IDetallePagoService _detallePagoService;
 
     public TesoreriaController(
         ILogger<TesoreriaController> logger,
@@ -48,8 +49,10 @@ public class TesoreriaController : Controller
         ISapApiService sapApiService,
         IOrdenPagoProduccionRepository ordenPagoProduccionRepository,
         IOrdenPagoLiberacionService ordenPagoLiberacionService,
-        IPagoBitacoraService pagoBitacoraService)
+        IPagoBitacoraService pagoBitacoraService,
+        IDetallePagoService detallePagoService)
     {
+        _detallePagoService = detallePagoService;
         _logger = logger;
         _ordenPagoService = ordenPagoService;
         _ordenPagoLiquidacionService = ordenPagoLiquidacionService;
@@ -170,6 +173,10 @@ public class TesoreriaController : Controller
             var detalleLiquidaciones = await _ordenPagoLiquidacionService.GetDetalleLiquidacionesByOrdenPagoIdAsync(ordenPago.IdOrdenPago);
             ViewBag.DetalleLiquidaciones = detalleLiquidaciones.ToList();
 
+            // Pagos informados por HHMM (Req 08)
+            ViewBag.Pagos = await _detallePagoService.ObtenerResumenAsync(
+                ((List<SHM.AppDomain.DTOs.OrdenPagoLiquidacion.DetalleLiquidacionItemDto>)ViewBag.DetalleLiquidaciones).Select(d => d.IdProduccion));
+
             // Estado de la liberacion de pagos en SAP
             ViewBag.Liberacion = new LiberacionSapViewModel
             {
@@ -189,6 +196,22 @@ public class TesoreriaController : Controller
             TempData["APP_MESSAGE"] = "Error al obtener la orden de pago.";
             return RedirectToAction("Index");
         }
+    }
+
+    /// <summary>
+    /// Detalle del pago y descuentos de una factura, para el modal de la orden de pago.
+    ///
+    /// <author>ADG Antonio</author>
+    /// <created>2026-12-02</created>
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> DetallePago(string guid)
+    {
+        var produccion = string.IsNullOrWhiteSpace(guid) ? null : await _produccionService.GetProduccionByGuidAsync(guid);
+        if (produccion == null) return NotFound();
+
+        var pago = await _detallePagoService.ObtenerAsync(produccion.IdProduccion);
+        return pago == null ? NotFound() : PartialView("_DetallePago", pago);
     }
 
     /// <summary>
@@ -755,7 +778,9 @@ public class TesoreriaController : Controller
     /// <author>ADG Vladimir D</author>
     /// <created>2026-04-22</created>
     /// </summary>
-    [HttpPost]
+    // Req 08: el pago lo informa HHMM; la consulta a SAP queda comentada
+    // [HttpPost]
+    [NonAction]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SincronizarPagoFacturas([FromBody] SincronizarPagoRequest request)
     {

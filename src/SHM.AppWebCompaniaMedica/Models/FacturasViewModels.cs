@@ -106,6 +106,9 @@ public class SubirFacturaViewModel
 
 public class DetalleFacturaViewModel
 {
+    /// <summary>Pago informado por HHMM con sus descuentos. Null si no se informo.</summary>
+    public SHM.AppDomain.DTOs.PagoInterface.DetallePagoDto? DetallePago { get; set; }
+
     public int IdProduccion { get; set; }
     public string? GuidRegistro { get; set; }
     public string? CodigoProduccion { get; set; }

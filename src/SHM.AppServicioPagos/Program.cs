@@ -65,6 +65,7 @@ try
     builder.Services.AddScoped<IEmailLogRepository, EmailLogRepository>();
     builder.Services.AddScoped<IParametroRepository, ParametroRepository>();
     builder.Services.AddScoped<IPagoSincronizacionRepository, PagoSincronizacionRepository>();
+    builder.Services.AddScoped<IProduccionPagoRepository, ProduccionPagoRepository>();
     builder.Services.AddScoped<IOrdenPagoRepository, OrdenPagoRepository>();
     builder.Services.AddScoped<IBitacoraRepository, BitacoraRepository>();
 

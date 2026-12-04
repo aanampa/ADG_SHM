@@ -26,6 +26,11 @@ public class PagoPendienteNotificarDto
 {
     public int IdProduccion { get; set; }
     public int IdEntidadMedica { get; set; }
+    public int IdSede { get; set; }
+
+    /// <summary>Pago informado por HHMM con sus descuentos (Req 08). Null en pagos antiguos de SAP.</summary>
+    public SHM.AppDomain.DTOs.PagoInterface.DetallePagoDto? Detalle { get; set; }
+
     public string? RazonSocial { get; set; }
     public string? Ruc { get; set; }
     public string? TipoComprobante { get; set; }

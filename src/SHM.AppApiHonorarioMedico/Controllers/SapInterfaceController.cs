@@ -192,7 +192,9 @@ public class SapInterfaceController : ControllerBase
     /// Los comprobantes sin CodigoAcreedor en la entidad medica se marcan como SIN_ACREEDOR.
     /// </summary>
     /// <param name="guidOrdenPago">GUID de la orden de pago.</param>
-    [HttpGet("estado-pago-orden/{guidOrdenPago}")]
+    // Req 08: el pago lo informa HHMM; la consulta a SAP queda comentada
+    // [HttpGet("estado-pago-orden/{guidOrdenPago}")]
+    [NonAction]
     [ProducesResponseType(typeof(ApiResponseDto<SapEstadoPagoOrdenDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponseDto<SapEstadoPagoOrdenDto>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponseDto<SapEstadoPagoOrdenDto>), StatusCodes.Status500InternalServerError)]
@@ -334,7 +336,9 @@ public class SapInterfaceController : ControllerBase
     /// <author>ADG Antonio</author>
     /// <created>2026-07-18</created>
     /// </summary>
-    [HttpPost("actualizar-estado-pago-masivo")]
+    // Req 08: el pago lo informa HHMM; la consulta a SAP queda comentada
+    // [HttpPost("actualizar-estado-pago-masivo")]
+    [NonAction]
     [ProducesResponseType(typeof(ApiResponseDto<SapActualizarEstadoPagoMasivoDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponseDto<SapActualizarEstadoPagoMasivoDto>), StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<ApiResponseDto<SapActualizarEstadoPagoMasivoDto>>> ActualizarEstadoPagoMasivo()

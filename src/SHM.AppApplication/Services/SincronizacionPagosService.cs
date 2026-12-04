@@ -20,6 +20,8 @@ namespace SHM.AppApplication.Services;
 /// No cambia el estado de la factura ni de la orden: Tesoreria las registra como pagadas.
 /// Solo se ejecuta una a la vez dentro del mismo proceso.
 ///
+/// Desde el Req 08 el paso 1 esta comentado: los datos del pago los informa HHMM.
+///
 /// <author>ADG Antonio</author>
 /// <created>2026-11-20</created>
 /// </summary>
@@ -137,7 +139,8 @@ public class SincronizacionPagosService : ISincronizacionPagosService
         {
             var config = await GetConfiguracionAsync();
 
-            await SincronizarAsync(config, resultado, cancellationToken);
+            // Req 08: el pago lo informa HHMM; la consulta a SAP queda comentada
+            // await SincronizarAsync(config, resultado, cancellationToken);
 
             if (config.MarcarPagada)
                 await MarcarPagadasAsync(resultado, cancellationToken);
@@ -321,9 +324,14 @@ public class SincronizacionPagosService : ISincronizacionPagosService
 
     private async Task NotificarAsync(SincronizacionPagosConfigDto config, ResultadoSincronizacionPagosDto resultado, CancellationToken ct)
     {
-        var pendientes = await _repository.GetPendientesNotificarAsync(config.AvisoDesde);
+        // Se avisan los pagos informados por HHMM
+        // Criterio anterior (pagos consultados a SAP): _repository.GetPendientesNotificarAsync(config.AvisoDesde)
+        var pendientes = await _repository.GetPendientesNotificarHhmmAsync(config.AvisoDesde);
 
-        foreach (var grupo in pendientes.GroupBy(p => p.IdEntidadMedica))
+        _logger.LogInformation("Aviso de pago: {N} factura(s) por avisar", pendientes.Count);
+
+        // Un correo por compania y sede: el encabezado del correo lleva el nombre de la clinica
+        foreach (var grupo in pendientes.GroupBy(p => (p.IdEntidadMedica, p.IdSede)))
         {
             ct.ThrowIfCancellationRequested();
 
@@ -331,9 +339,9 @@ public class SincronizacionPagosService : ISincronizacionPagosService
 
             foreach (var f in facturas)
                 _logger.LogInformation(
-                    "Aviso de pago: IdProduccion {IdProduccion}, comprobante {Serie}-{Numero}, pago del {Fecha}, operacion {Operacion}, monto {Monto}. Datos ya guardados en SHM (no se consulta a SAP en este paso)",
+                    "Aviso de pago: IdProduccion {IdProduccion}, comprobante {Serie}-{Numero}, pago del {Fecha}, operacion {Operacion}, monto {Monto}. Datos ya guardados en SHM",
                     f.IdProduccion, f.Serie, f.Numero, f.PagoFecha?.ToString("dd/MM/yyyy") ?? "-", f.PagoNumeroOperacion ?? "-", f.PagoMontoPagado?.ToString("N2") ?? "-");
-            var (to, cc) = await ConstruirDestinatariosAsync(grupo.Key);
+            var (to, cc) = await ConstruirDestinatariosAsync(grupo.Key.IdEntidadMedica);
             string? notaPrueba = null;
 
             if (!EsProduccion)
@@ -344,7 +352,7 @@ public class SincronizacionPagosService : ISincronizacionPagosService
                 {
                     resultado.CompaniasSinDestinatarios++;
                     _logger.LogWarning("Aviso de pago: ambiente {Instancia} sin correos demo (AppSettings:EmailsDemo). No se envia el aviso de la compania {IdEntidad}; {N} factura(s) quedan pendientes",
-                        Instancia, grupo.Key, facturas.Count);
+                        Instancia, grupo.Key.IdEntidadMedica, facturas.Count);
                     continue;
                 }
 
@@ -360,12 +368,24 @@ public class SincronizacionPagosService : ISincronizacionPagosService
             {
                 resultado.CompaniasSinDestinatarios++;
                 _logger.LogWarning("Aviso de pago: la compania {IdEntidad} ({RazonSocial}) no tiene usuarios con correo; {N} factura(s) quedan pendientes de avisar",
-                    grupo.Key, facturas[0].RazonSocial, facturas.Count);
+                    grupo.Key.IdEntidadMedica, facturas[0].RazonSocial, facturas.Count);
+                continue;
+            }
+
+            try
+            {
+                await _avisoPagoService.AgregarDetalleAsync(facturas);
+            }
+            catch (Exception ex)
+            {
+                resultado.AvisosConError++;
+                _logger.LogError(ex, "Aviso de pago: no se pudo leer el detalle del pago; no se envia. Compania {IdEntidad}, sede {IdSede}",
+                    grupo.Key.IdEntidadMedica, grupo.Key.IdSede);
                 continue;
             }
 
             var enviado = await _emailService.EnviarEmailPagoFacturaAsync(
-                to, cc, facturas[0].RazonSocial ?? string.Empty, facturas[0].Ruc, facturas, grupo.Key, notaPrueba);
+                to, cc, facturas[0].RazonSocial ?? string.Empty, facturas[0].Ruc, facturas, grupo.Key.IdEntidadMedica, notaPrueba);
 
             if (!enviado)
             {
@@ -386,8 +406,14 @@ public class SincronizacionPagosService : ISincronizacionPagosService
             catch (Exception ex)
             {
                 // El correo ya salio: si no se marca, se repetiria en la proxima ejecucion
-                _logger.LogError(ex, "Aviso de pago: el correo se envio pero no se pudo marcar como avisado. Compania {IdEntidad}", grupo.Key);
+                _logger.LogError(ex, "Aviso de pago: el correo se envio pero no se pudo marcar como avisado. Compania {IdEntidad}", grupo.Key.IdEntidadMedica);
             }
+        }
+
+        if (resultado.AvisosConError > 0 && resultado.AvisosEnviados == 0)
+        {
+            resultado.Fallo = true;
+            resultado.MensajeFallo ??= $"No se pudo enviar ninguno de los avisos de pago ({resultado.AvisosConError} con error)";
         }
     }
 

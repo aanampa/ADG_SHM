@@ -18,6 +18,7 @@ namespace SHM.AppWebCompaniaMedica.Controllers;
 public class FacturasController : BaseController
 {
     private readonly IProduccionService _produccionService;
+    private readonly IDetallePagoService _detallePagoService;
     private readonly ISedeService _sedeService;
     private readonly IArchivoService _archivoService;
     private readonly IArchivoComprobanteService _archivoComprobanteService;
@@ -50,8 +51,10 @@ public class FacturasController : BaseController
         RheXmlParserService rheXmlParserService,
         ISanPabloApiService sanPabloApiService,
         ITablaDetalleService tablaDetalleService,
-        IEmailService emailService)
+        IEmailService emailService,
+        IDetallePagoService detallePagoService)
     {
+        _detallePagoService = detallePagoService;
         _produccionService = produccionService;
         _sedeService = sedeService;
         _archivoService = archivoService;
@@ -606,6 +609,7 @@ public class FacturasController : BaseController
                 PagoBanco = produccion.PagoBanco,
                 PagoCuentaDeposito = produccion.PagoCuentaDeposito,
                 PagoMontoPagado = produccion.PagoMontoPagado,
+                DetallePago = await _detallePagoService.ObtenerAsync(produccion.IdProduccion),
                 Bitacora = bitacora
             };
 

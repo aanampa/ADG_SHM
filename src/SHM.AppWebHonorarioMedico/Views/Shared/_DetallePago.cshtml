@@ -1,0 +1,98 @@
+﻿@model SHM.AppDomain.DTOs.PagoInterface.DetallePagoDto
+@using SHM.AppDomain.DTOs.PagoInterface
+@*
+    Pago de una factura informado por HHMM (Req 08): tarjeta del comprobante y detalle de descuentos.
+    La misma vista existe en los dos portales.
+*@
+<style>
+    .pago-tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+    .pago-tarjeta { border: 1px solid #e7dfea; background: #fff; font-size: .85rem; min-width: 0; }
+    .pago-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f7f2f8; color: #5d1665; font-weight: 700; padding: 10px 12px; }
+    .pago-insignia { background: #28a745; color: #fff; border-radius: 10px; padding: 1px 10px; font-size: .7rem; font-weight: 700; white-space: nowrap; }
+    .pago-fila { display: grid; grid-template-columns: 45% 55%; gap: 6px; padding: 8px 12px; border-top: 1px solid #eee; }
+    .pago-fila > span:first-child { color: #777; }
+    .pago-fila > span:last-child { color: #222; overflow-wrap: anywhere; }
+    .pago-fila.fuerte > span:last-child { font-weight: 700; }
+    .pago-fila.resta > span:last-child { color: #c0392b; }
+    .pago-fila.pagado { background: #eaf6ec; font-weight: 700; }
+    .pago-fila.pagado > span { color: #1e7e34; }
+    .pago-grupo { padding: 8px 12px 4px; border-top: 1px solid #eee; font-size: .7rem; font-weight: 700; color: #888; letter-spacing: .5px; }
+    .pago-linea { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-top: 1px solid #eee; }
+    .pago-linea .monto { white-space: nowrap; color: #c0392b; }
+    .pago-linea small { color: #999; }
+    .pago-etq { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: .7rem; font-weight: 700; background: #fde8e8; color: #c0392b; margin-right: 4px; }
+    .pago-linea.dt .monto, .pago-linea.dt .pago-etq { color: #b45309; }
+    .pago-linea.dt .pago-etq { background: #fff1dc; }
+    .pago-total { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; background: #fdf0ef; color: #a93226; font-weight: 700; border-top: 1px solid #eee; }
+</style>
+
+<div class="pago-tarjetas">
+    <div class="pago-tarjeta">
+        <div class="pago-cab">
+            <span>@Model.Titulo</span>
+            <span class="pago-insignia">@(Model.EsRecibo ? "PAGADO" : "PAGADA")</span>
+        </div>
+        <div class="pago-fila"><span>Fecha de emisión</span><span>@(Model.FechaEmision?.ToString("dd/MM/yyyy") ?? "-")</span></div>
+        <div class="pago-fila"><span>Producción</span><span>@Model.NumeroProduccion - @Model.NombreSede</span></div>
+
+        @if (Model.EsRecibo)
+        {
+            <div class="pago-fila"><span>Monto</span><span>@Model.Importe(Model.MtoSubtotal)</span></div>
+            <div class="pago-fila resta"><span>Impuesto a la renta</span><span>- @Model.Importe(Model.MtoRenta)</span></div>
+        }
+        else
+        {
+            <div class="pago-fila"><span>Subtotal</span><span>@Model.Importe(Model.MtoSubtotal)</span></div>
+            <div class="pago-fila"><span>IGV</span><span>@Model.Importe(Model.MtoIgv)</span></div>
+            <div class="pago-fila fuerte"><span>Importe total</span><span>@Model.Importe(Model.MtoTotal)</span></div>
+        }
+
+        @if ((Model.MontoDescuento ?? 0) > 0)
+        {
+            <div class="pago-fila resta"><span>Descuentos</span><span>- @Model.Importe(Model.MontoDescuento)</span></div>
+        }
+        @if ((Model.MontoRetencion ?? 0) > 0)
+        {
+            @* En el recibo por honorarios la renta ya se resto: la retencion es solo informativa *@
+            <div class="pago-fila @(Model.EsRecibo ? "" : "resta")">
+                <span>@(Model.EsRecibo ? "Comprobante de retención" : "Retención")</span>
+                <span>@(Model.EsRecibo ? "" : "- ")@Model.Importe(Model.MontoRetencion)@(string.IsNullOrEmpty(Model.NumeroRetencion) ? "" : " (" + Model.NumeroRetencion + ")")</span>
+            </div>
+        }
+
+        <div class="pago-fila"><span>Fecha de pago</span><span>@(Model.FechaPago?.ToString("dd/MM/yyyy") ?? "-")</span></div>
+        <div class="pago-fila"><span>Banco / Cuenta de depósito</span><span>@Model.BancoCuentaDeposito</span></div>
+        <div class="pago-fila"><span>N° de operación</span><span>@(Model.NumeroOperacion ?? "-")</span></div>
+        <div class="pago-fila pagado"><span>Monto pagado</span><span>@Model.Importe(Model.MontoPagado)</span></div>
+    </div>
+
+    @if (Model.Descuentos.Any())
+    {
+        var grupos = new[]
+        {
+            (Titulo: "DESCUENTOS", Clase: "", Lineas: Model.OtrosDescuentos.ToList()),
+            (Titulo: "DETRACCIÓN", Clase: "dt", Lineas: Model.Detracciones.ToList())
+        };
+
+        <div class="pago-tarjeta">
+            <div class="pago-cab"><span>Detalle de descuentos</span></div>
+            @foreach (var grupo in grupos.Where(g => g.Lineas.Count > 0))
+            {
+                <div class="pago-grupo">@grupo.Titulo</div>
+                @foreach (var d in grupo.Lineas)
+                {
+                    var referencia = DetallePagoDto.Referencia(d);
+                    <div class="pago-linea @grupo.Clase">
+                        <div>
+                            @d.DescripcionDescuento<br />
+                            <span class="pago-etq">@d.TipoDescuento</span>
+                            <small>@(referencia == null ? "Sin referencia" : "Ref. " + referencia)</small>
+                        </div>
+                        <div class="monto">- @Model.Importe(d.MtoItem)</div>
+                    </div>
+                }
+            }
+            <div class="pago-total"><span>Total descuentos</span><span>- @Model.Importe(Model.MontoDescuento)</span></div>
+        </div>
+    }
+</div>

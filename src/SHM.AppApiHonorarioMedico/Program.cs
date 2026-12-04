@@ -74,6 +74,11 @@ try
     builder.Services.AddScoped<ISincronizacionBancosService, SincronizacionBancosService>();
     builder.Services.AddScoped<IProduccionRepository, ProduccionRepository>();
     builder.Services.AddScoped<IProduccionInterfaceService, ProduccionInterfaceService>();
+    // Pagos informados por HHMM (Req 08)
+    builder.Services.AddScoped<IProduccionPagoRepository, ProduccionPagoRepository>();
+    builder.Services.AddScoped<IPagoSincronizacionRepository, PagoSincronizacionRepository>();
+    builder.Services.AddScoped<IPagoBitacoraService, PagoBitacoraService>();
+    builder.Services.AddScoped<IPagoInterfaceService, PagoInterfaceService>();
     builder.Services.AddScoped<IParametroRepository, ParametroRepository>();
     builder.Services.AddScoped<IParametroService, ParametroService>();
     builder.Services.AddScoped<IOrdenPagoRepository, OrdenPagoRepository>();

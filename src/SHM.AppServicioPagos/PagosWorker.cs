@@ -148,10 +148,10 @@ public class PagosWorker : BackgroundService
 
             var enviado = await email.EnviarEmailAlertaProcesoAsync(
                 config.EmailsAlerta,
-                "Falla en la sincronización de pagos con SAP",
-                $"El proceso de sincronización de pagos con SAP falló {_fallasSeguidas} veces seguidas.\n" +
+                "Falla en el proceso de pagos",
+                $"El proceso de pagos falló {_fallasSeguidas} veces seguidas.\n" +
                 $"Último error: {detalle}\n" +
-                "Revise la conexión con SAP y el log del servicio SHM.ServicioPagos. " +
+                "Revise el log del servicio SHM.ServicioPagos. " +
                 "No se enviarán más avisos de esta falla hasta que el proceso se recupere.");
 
             _alertaEnviada = enviado;
