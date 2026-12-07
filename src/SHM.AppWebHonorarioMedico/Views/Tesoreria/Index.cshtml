@@ -41,7 +41,7 @@
                                         {
                                             foreach (var e in (List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>)ViewBag.Estados)
                                             {
-                                                <option value="@e.Value">@e.Text</option>
+                                                <option value="@e.Value" selected="@(e.Value == SHM.AppDomain.Constants.EstadoDescripcion.OrdenPago.Aprobado)">@e.Text</option>
                                             }
                                         }
                                     </select>
@@ -178,7 +178,7 @@
 
         function clearFilters() {
             $('#cboBanco').val(null).trigger('change');
-            $('#cboEstado').val('');
+            $('#cboEstado').val('@SHM.AppDomain.Constants.EstadoDescripcion.OrdenPago.Aprobado');
             loadList(1);
         }
 

@@ -402,11 +402,17 @@ public class OrdenPagoRepository : IOrdenPagoRepository
     {
         using var connection = new OracleConnection(_connectionString);
 
+        // estado admite varios valores separados por coma (por ejemplo "APROBADO,PAGADO")
+        var estados = (estado ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
         var whereClause = "WHERE op.ACTIVO = 1";
         if (idBanco.HasValue && idBanco.Value > 0)
             whereClause += " AND op.ID_BANCO = :IdBanco";
-        if (!string.IsNullOrEmpty(estado))
+        if (estados.Length == 1)
             whereClause += " AND op.ESTADO = :Estado";
+        else if (estados.Length > 1)
+            whereClause += " AND op.ESTADO IN :Estados";
         if (idSede.HasValue && idSede.Value > 0)
             whereClause += " AND op.ID_SEDE = :IdSede";
 
@@ -416,7 +422,7 @@ public class OrdenPagoRepository : IOrdenPagoRepository
             {whereClause}";
 
         var totalCount = await connection.ExecuteScalarAsync<int>(countSql,
-            new { IdBanco = idBanco, Estado = estado, IdSede = idSede });
+            new { IdBanco = idBanco, Estado = estados.FirstOrDefault(), Estados = estados, IdSede = idSede });
 
         var minRow = (pageNumber - 1) * pageSize;
         var maxRow = pageNumber * pageSize;
@@ -431,7 +437,7 @@ public class OrdenPagoRepository : IOrdenPagoRepository
             ) WHERE rnum > :MinRow";
 
         var items = await connection.QueryAsync<OrdenPago>(sql,
-            new { IdBanco = idBanco, Estado = estado, IdSede = idSede, MaxRow = maxRow, MinRow = minRow });
+            new { IdBanco = idBanco, Estado = estados.FirstOrDefault(), Estados = estados, IdSede = idSede, MaxRow = maxRow, MinRow = minRow });
 
         return (items, totalCount);
     }

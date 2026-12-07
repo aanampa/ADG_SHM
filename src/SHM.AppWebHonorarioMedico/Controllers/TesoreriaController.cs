@@ -96,6 +96,14 @@ public class TesoreriaController : Controller
     }
 
     /// <summary>
+    /// Filtro de estado de la bandeja: el estado elegido o, si es "- Todos -", los dos que maneja tesoreria.
+    /// </summary>
+    private static string EstadoFiltro(string? estado)
+        => string.IsNullOrEmpty(estado)
+            ? $"{EstadoDescripcion.OrdenPago.Aprobado},{EstadoDescripcion.OrdenPago.Pagado}"
+            : estado;
+
+    /// <summary>
     /// Obtiene el listado paginado de ordenes para tesoreria (AJAX).
     ///
     /// <author>ADG Vladimir D</author>
@@ -108,8 +116,8 @@ public class TesoreriaController : Controller
         {
             var idSede = GetCurrentUserIdSede();
 
-            // Si no se selecciona estado, mostrar APROBADO por defecto (bandeja principal de tesoreria)
-            var estadoFiltro = string.IsNullOrEmpty(estado) ? EstadoDescripcion.OrdenPago.Aprobado : estado;
+            // "- Todos -" = todos los estados de la bandeja (aprobadas y pagadas). La pantalla abre con APROBADO seleccionado
+            var estadoFiltro = EstadoFiltro(estado);
 
             var (pagedItems, totalCount) = await _ordenPagoService.GetPaginatedListAsync(idBanco, estadoFiltro, idSede, pageNumber, pageSize);
 
@@ -381,9 +389,11 @@ public class TesoreriaController : Controller
                 return NotFound("Orden de pago no encontrada.");
 
             var detalle   = (await _ordenPagoLiquidacionService.GetDetalleLiquidacionesByOrdenPagoIdAsync(ordenPago.IdOrdenPago)).ToList();
+            var pagos     = await _detallePagoService.ObtenerResumenAsync(detalle.Select(d => d.IdProduccion));
             var logoPath  = Path.Combine(_env.WebRootPath, "images", "logo_login.jpg");
 
             var colorHeader     = XLColor.FromHtml("#6c757d");
+            var colorHeaderPago = XLColor.FromHtml("#28a745"); // columnas del pago (Req 08)
             var colorHeaderFont = XLColor.White;
             var colorAlt        = XLColor.FromHtml("#f8f9fa");
             var colorAcento     = XLColor.FromHtml("#f26522");
@@ -393,7 +403,7 @@ public class TesoreriaController : Controller
 
             // --- Logo ---
             ws.Row(1).Height = 36;
-            ws.Range(1, 1, 1, 17).Merge();
+            ws.Range(1, 1, 1, 20).Merge();
             if (System.IO.File.Exists(logoPath))
             {
                 using var imgStream = new FileStream(logoPath, FileMode.Open, FileAccess.Read);
@@ -401,7 +411,7 @@ public class TesoreriaController : Controller
             }
 
             // --- Título ---
-            ws.Range(2, 1, 2, 17).Merge();
+            ws.Range(2, 1, 2, 20).Merge();
             ws.Cell(2, 1).Value = $"ORDEN DE PAGO  N° {ordenPago.NumeroOrdenPago ?? "-"}  —  {ordenPago.NombreSede ?? "-"}";
             ws.Cell(2, 1).Style.Font.Bold = true;
             ws.Cell(2, 1).Style.Font.FontSize = 13;
@@ -447,7 +457,8 @@ public class TesoreriaController : Controller
             int rH = 9;
             var hdrs = new[] { "#", "Liquidación", "RUC", "Cod. Acreedor", "Cía Médica", "Banco",
                                "Comprobante", "Cód. SAP Factura", "F. Emisión", "Estado", "Sub Total S/.", "IGV S/.", "Imp. Renta S/.",
-                               "Cód. SAP Detracción", "% Detracción", "Detracción S/.", "Total S/." };
+                               "Cód. SAP Detracción", "% Detracción", "Detracción S/.", "Total S/.",
+                               "Estado de Pago", "Descuentos S/.", "Total Pagado S/." };
             ws.Row(rH).Height = 28;
             for (int i = 0; i < hdrs.Length; i++)
             {
@@ -458,7 +469,7 @@ public class TesoreriaController : Controller
                 c.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                 c.Style.Alignment.Vertical   = XLAlignmentVerticalValues.Center;
                 c.Style.Alignment.WrapText   = true;
-                c.Style.Fill.BackgroundColor = colorHeader;
+                c.Style.Fill.BackgroundColor = i >= 17 ? colorHeaderPago : colorHeader;
                 c.Style.Font.FontColor       = colorHeaderFont;
                 c.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
             }
@@ -494,7 +505,17 @@ public class TesoreriaController : Controller
                 ws.Cell(row, 16).Value = det.MtoDetraccion ?? 0;
                 ws.Cell(row, 17).Value = det.MtoTotal ?? 0;
 
-                foreach (var c in new[] { 11, 12, 13, 15, 17 })
+                // Pago informado por HHMM (Req 08)
+                var tienePago = pagos.TryGetValue(det.IdProduccion, out var pago);
+                var pagada = tienePago || det.Estado == EstadoDescripcion.Produccion.FacturaPagada;
+                ws.Cell(row, 18).Value = pagada ? "Pagado" : "Pendiente";
+                if (tienePago && pago!.MontoDescuento.HasValue) ws.Cell(row, 19).Value = pago.MontoDescuento.Value; else ws.Cell(row, 19).Value = "-";
+                if (tienePago && pago!.MontoPagado.HasValue)    ws.Cell(row, 20).Value = pago.MontoPagado.Value;    else ws.Cell(row, 20).Value = "-";
+                ws.Cell(row, 18).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                ws.Cell(row, 19).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+                ws.Cell(row, 20).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+
+                foreach (var c in new[] { 11, 12, 13, 15, 17, 19, 20 })
                     ws.Cell(row, c).Style.NumberFormat.Format = "#,##0.00";
                 // Detraccion en cero se muestra como "-" (la suma sigue siendo numerica)
                 ws.Cell(row, 16).Style.NumberFormat.Format = "#,##0.00;-#,##0.00;\"-\"";
@@ -519,7 +540,7 @@ public class TesoreriaController : Controller
             ws.Cell(rTot, 10).Style.Font.Bold = true;
             ws.Cell(rTot, 10).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
 
-            var totalCols = new[] { 11, 12, 13, 16, 17 };
+            var totalCols = new[] { 11, 12, 13, 16, 17, 19, 20 };
             foreach (var tc in totalCols)
             {
                 ws.Cell(rTot, tc).FormulaA1 = $"SUM({ws.Cell(rH + 1, tc).Address}:{ws.Cell(row - 1, tc).Address})";
@@ -562,7 +583,7 @@ public class TesoreriaController : Controller
         try
         {
             var idSede = GetCurrentUserIdSede();
-            var estadoFiltro = string.IsNullOrEmpty(estado) ? EstadoDescripcion.OrdenPago.Aprobado : estado;
+            var estadoFiltro = EstadoFiltro(estado);
 
             var (ordenes, _) = await _ordenPagoService.GetPaginatedListAsync(idBanco, estadoFiltro, idSede, 1, 10000);
             var listaOrdenes = ordenes.ToList();
@@ -659,14 +680,14 @@ public class TesoreriaController : Controller
             var ws2 = workbook.Worksheets.Add("Detalle de Liquidaciones");
 
             ws2.Row(1).Height = 36;
-            ws2.Range(1, 1, 1, 20).Merge();
+            ws2.Range(1, 1, 1, 23).Merge();
             if (System.IO.File.Exists(imagePath))
             {
                 using var imgStream2 = new FileStream(imagePath, FileMode.Open, FileAccess.Read);
                 ws2.AddPicture(imgStream2).MoveTo(ws2.Cell("A1")).WithSize(120, 32);
             }
 
-            ws2.Range(2, 1, 2, 20).Merge();
+            ws2.Range(2, 1, 2, 23).Merge();
             ws2.Cell(2, 1).Value = "Reporte de Tesorería - Detalle de Liquidaciones";
             ws2.Cell(2, 1).Style.Font.Bold = true;
             ws2.Cell(2, 1).Style.Font.FontSize = 14;
@@ -678,13 +699,15 @@ public class TesoreriaController : Controller
             ws2.Cell(3, 1).Value = $"Generado: {DateTime.Now:dd/MM/yyyy HH:mm}";
             ws2.Cell(3, 1).Style.Font.Italic = true;
             ws2.Cell(3, 1).Style.Font.FontSize = 9;
-            ws2.Range(3, 1, 3, 20).Merge();
+            ws2.Range(3, 1, 3, 23).Merge();
 
             int rH2 = 5;
             var hdrs2 = new[] { "#", "N° Orden de Pago", "Liquidación", "Tipo Liquidación", "Período",
                                 "RUC", "Cod. Acreedor", "Cía Médica", "Banco",
                                 "Comprobante", "Cód. SAP Factura", "F. Emisión", "Estado", "Sub Total S/.", "IGV S/.", "Imp. Renta S/.",
-                                "Cód. SAP Detracción", "% Detracción", "Detracción S/.", "Total S/." };
+                                "Cód. SAP Detracción", "% Detracción", "Detracción S/.", "Total S/.",
+                                "Estado de Pago", "Descuentos S/.", "Total Pagado S/." };
+            var colorHeaderPago = XLColor.FromHtml("#28a745"); // columnas del pago (Req 08)
             ws2.Row(rH2).Height = 28;
             for (int i = 0; i < hdrs2.Length; i++)
             {
@@ -695,7 +718,7 @@ public class TesoreriaController : Controller
                 c.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                 c.Style.Alignment.Vertical   = XLAlignmentVerticalValues.Center;
                 c.Style.Alignment.WrapText   = true;
-                c.Style.Fill.BackgroundColor = colorHeader;
+                c.Style.Fill.BackgroundColor = i >= 20 ? colorHeaderPago : colorHeader;
                 c.Style.Font.FontColor       = colorHeaderFont;
                 c.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
             }
@@ -704,7 +727,8 @@ public class TesoreriaController : Controller
             int cnt2 = 1;
             foreach (var o in listaOrdenes)
             {
-                var detalles = await _ordenPagoLiquidacionService.GetDetalleLiquidacionesByOrdenPagoIdAsync(o.IdOrdenPago);
+                var detalles = (await _ordenPagoLiquidacionService.GetDetalleLiquidacionesByOrdenPagoIdAsync(o.IdOrdenPago)).ToList();
+                var pagos = await _detallePagoService.ObtenerResumenAsync(detalles.Select(d => d.IdProduccion));
                 foreach (var det in detalles)
                 {
                     var bg = cnt2 % 2 == 0 ? colorAlt : XLColor.White;
@@ -735,7 +759,17 @@ public class TesoreriaController : Controller
                         ws2.Cell(row2, 18).Value = "-";
                     ws2.Cell(row2, 19).Value = det.MtoDetraccion ?? 0;
                     ws2.Cell(row2, 20).Value = det.MtoTotal ?? 0;
-                    foreach (var c in new[] { 14, 15, 16, 18, 20 })
+
+                    // Pago informado por HHMM (Req 08)
+                    var tienePago = pagos.TryGetValue(det.IdProduccion, out var pago);
+                    var pagada = tienePago || det.Estado == EstadoDescripcion.Produccion.FacturaPagada;
+                    ws2.Cell(row2, 21).Value = pagada ? "Pagado" : "Pendiente";
+                    if (tienePago && pago!.MontoDescuento.HasValue) ws2.Cell(row2, 22).Value = pago.MontoDescuento.Value; else ws2.Cell(row2, 22).Value = "-";
+                    if (tienePago && pago!.MontoPagado.HasValue)    ws2.Cell(row2, 23).Value = pago.MontoPagado.Value;    else ws2.Cell(row2, 23).Value = "-";
+                    foreach (var c in new[] { 21, 22, 23 })
+                        ws2.Cell(row2, c).Style.Alignment.Horizontal = c == 21 ? XLAlignmentHorizontalValues.Center : XLAlignmentHorizontalValues.Right;
+
+                    foreach (var c in new[] { 14, 15, 16, 18, 20, 22, 23 })
                         ws2.Cell(row2, c).Style.NumberFormat.Format = "#,##0.00";
                     // Detraccion en cero se muestra como "-" (la suma sigue siendo numerica)
                     ws2.Cell(row2, 19).Style.NumberFormat.Format = "#,##0.00;-#,##0.00;\"-\"";

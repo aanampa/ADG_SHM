@@ -6,21 +6,8 @@
 ### ANTES DE PROBAR
 ###   1. Aplicar el parche db/parches/patch_20261202_pago_hhmm.sql
 ###   2. Ejecutar el API:  cd src/SHM.AppApiHonorarioMedico  &&  dotnet run
-###   3. Buscar una factura en una orden APROBADA y copiar sus datos en las variables:
-###
-###   SELECT s.CODIGO AS codSede, e.CODIGO_ENTIDAD AS codEntidad, p.TIPO_ENTIDAD_MEDICA AS tipoEntidad,
-###          p.CODIGO_LIQUIDACION AS codLiquidacion, p.NUMERO_LIQUIDACION AS numLiquidacion,
-###          'FA-' || p.SERIE || '-' || p.NUMERO AS comprobante,
-###          p.MTO_SUBTOTAL, p.MTO_IGV, p.MTO_RENTA, p.MTO_TOTAL, p.TIPO_COMPROBANTE,
-###          op.NUMERO_ORDEN_PAGO, op.ESTADO AS estadoOrden
-###     FROM SHM_PRODUCCION p
-###     JOIN SHM_SEDE s ON s.ID_SEDE = p.ID_SEDE
-###     JOIN SHM_ENTIDAD_MEDICA e ON e.ID_ENTIDAD_MEDICA = p.ID_ENTIDAD_MEDICA
-###     JOIN SHM_ORDEN_PAGO_PRODUCCION opp ON opp.ID_PRODUCCION = p.ID_PRODUCCION AND opp.ACTIVO = 1
-###     JOIN SHM_ORDEN_PAGO op ON op.ID_ORDEN_PAGO = opp.ID_ORDEN_PAGO AND op.ACTIVO = 1
-###    WHERE p.ACTIVO = 1
-###      AND p.ESTADO = 'FACTURA_ORDEN_PAGO'
-###      AND op.ESTADO = 'APROBADO';
+###   3. Ejecutar la CONSULTA 2 de scripts/Datos-PruebaApiPagos.sql
+###   4. Pegar las lineas que devuelve en el bloque "Datos de la factura de prueba"
 ###
 ### OJO: la prueba 1 cambia la factura a FACTURA_PAGADA (y la orden a PAGADO si era la ultima).
 ###      Usar solo en desarrollo o pruebas. El API no anula pagos.
@@ -28,7 +15,7 @@
 
 @host = http://localhost:5271
 
-### ---- Datos de la factura de prueba (reemplazar con el resultado de la consulta) ----
+### ---- Datos de la factura de prueba (reemplazar con el resultado de la consulta 2) ----
 @codSede = 14
 @codEntidad = 1158
 @tipoEntidad = 1
@@ -36,10 +23,15 @@
 @numLiquidacion = 2026110005
 @comprobante = FA-E001-0007006
 @fecha = 30/11/2026
-
-### mtoPago = total de la factura - 1472.00 (suma de los descuentos del ejemplo).
-### Si no cuadra, el pago se registra igual y queda una advertencia en el log.
-@mtoPago = 961.33
+@banco = BANCO DE CREDITO DEL PERU
+@cuenta = 19100000000000
+@dscto1 = 118.00
+@dscto2 = 1062.00
+@detraccion = 292.00
+@mtoDescuento = 1472.00
+@mtoPago = 962.33
+@mtoDescuento2 = 1354.00
+@mtoPago2 = 1080.33
 
 
 ### 0. El API responde
@@ -62,17 +54,17 @@ Content-Type: application/json
       "flgEstado": 6,
       "numeroOperacion": "0000001",
       "fechaOperacion": "{{fecha}}",
-      "descripcionBanco": "BANCO DE CREDITO DEL PERU",
-      "numeroDeposito": "19100000000000",
+      "descripcionBanco": "{{banco}}",
+      "numeroDeposito": "{{cuenta}}",
       "mtoPago": {{mtoPago}},
       "numeroRetencion": null,
       "mtoRetencion": 0,
-      "mtoDescuento": 1472.00
+      "mtoDescuento": {{mtoDescuento}}
     },
     "descuentos": [
-      { "tipoDescuento": "Dscto", "descripcionDescuento": "Descuentos de HHMM - Detracción Deudor", "mtoItem": 118.00,  "numeroDocumento": "Dscto-650-0008799" },
-      { "tipoDescuento": "Dscto", "descripcionDescuento": "Descuentos de HHMM - Factura de Venta",  "mtoItem": 1062.00, "numeroDocumento": "Dscto-650-0008799" },
-      { "tipoDescuento": "DT",    "descripcionDescuento": "DETRACCION BANCARIA",                    "mtoItem": 292.00,  "numeroDocumento": "DT--" }
+      { "tipoDescuento": "Dscto", "descripcionDescuento": "Descuentos de HHMM - Detracción Deudor", "mtoItem": {{dscto1}}, "numeroDocumento": "Dscto-650-0008799" },
+      { "tipoDescuento": "Dscto", "descripcionDescuento": "Descuentos de HHMM - Factura de Venta",  "mtoItem": {{dscto2}}, "numeroDocumento": "Dscto-650-0008799" },
+      { "tipoDescuento": "DT",    "descripcionDescuento": "DETRACCION BANCARIA",                    "mtoItem": {{detraccion}}, "numeroDocumento": "DT--" }
     ]
   }
 ]
@@ -97,14 +89,14 @@ Content-Type: application/json
       "flgEstado": 6,
       "numeroOperacion": "0000002",
       "fechaOperacion": "{{fecha}}",
-      "descripcionBanco": "BANCO DE CREDITO DEL PERU",
-      "numeroDeposito": "19100000000000",
-      "mtoPago": {{mtoPago}},
-      "mtoDescuento": 1354.00
+      "descripcionBanco": "{{banco}}",
+      "numeroDeposito": "{{cuenta}}",
+      "mtoPago": {{mtoPago2}},
+      "mtoDescuento": {{mtoDescuento2}}
     },
     "descuentos": [
-      { "tipoDescuento": "Dscto", "descripcionDescuento": "Descuentos de HHMM - Factura de Venta", "mtoItem": 1062.00, "numeroDocumento": "Dscto-650-0008799" },
-      { "tipoDescuento": "DT",    "descripcionDescuento": "DETRACCION BANCARIA",                   "mtoItem": 292.00,  "numeroDocumento": "DT--" }
+      { "tipoDescuento": "Dscto", "descripcionDescuento": "Descuentos de HHMM - Factura de Venta", "mtoItem": {{dscto2}}, "numeroDocumento": "Dscto-650-0008799" },
+      { "tipoDescuento": "DT",    "descripcionDescuento": "DETRACCION BANCARIA",                   "mtoItem": {{detraccion}}, "numeroDocumento": "DT--" }
     ]
   }
 ]

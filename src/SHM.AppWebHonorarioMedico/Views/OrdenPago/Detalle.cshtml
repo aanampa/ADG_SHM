@@ -10,6 +10,8 @@
         ?? new List<SHM.AppDomain.DTOs.OrdenPagoLiquidacion.DetalleLiquidacionItemDto>();
     var bitacoras = ViewBag.Bitacoras as List<SHM.AppDomain.DTOs.Bitacora.BitacoraConUsuarioDto>
         ?? new List<SHM.AppDomain.DTOs.Bitacora.BitacoraConUsuarioDto>();
+    var pagos = ViewBag.Pagos as Dictionary<int, SHM.AppDomain.DTOs.PagoInterface.DetallePagoDto>
+        ?? new Dictionary<int, SHM.AppDomain.DTOs.PagoInterface.DetallePagoDto>();
 }
 
 <style>
@@ -291,6 +293,7 @@
                                     <th style="width: 160px;">Banco</th>
                                     <th style="width: 90px;">Comproban.</th>
                                     <th style="width: 40px;">PDF</th>
+                                    <th style="width: 130px;">Estado</th>
                                     <th class="text-right" style="width: 100px;">Sub Total<br/>S/.</th>
                                     <th class="text-right" style="width: 80px;">IGV<br/>S/.</th>
                                     <th class="text-right" style="width: 90px;">Imp. Renta<br/>S/.</th>
@@ -331,6 +334,33 @@
                                                     <span class="text-muted">-</span>
                                                 }
                                             </td>
+                                            <td class="text-center">
+                                                <span class="badge @EstadoDescripcion.Produccion.GetBadgeClass(det.Estado)">
+                                                    @EstadoDescripcion.Produccion.GetDescripcion(det.Estado)
+                                                </span>
+                                                @if (det.PagoFecha.HasValue || !string.IsNullOrEmpty(det.PagoNumeroOperacion))
+                                                {
+                                                    <div style="margin-top: 0.25rem; font-size: 0.75rem; line-height: 1.4; color: #155724;">
+                                                        @if (det.PagoFecha.HasValue)
+                                                        {
+                                                            <div><span class="text-muted">F. Pago:</span> @det.PagoFecha.Value.ToString("dd/MM/yyyy")</div>
+                                                        }
+                                                        @if (!string.IsNullOrEmpty(det.PagoNumeroOperacion))
+                                                        {
+                                                            <div><span class="text-muted">Nro Op.:</span> @det.PagoNumeroOperacion</div>
+                                                        }
+                                                    </div>
+                                                }
+                                                @if (pagos.TryGetValue(det.IdProduccion, out var pago))
+                                                {
+                                                    <div style="font-size: 0.75rem; color: #155724;">
+                                                        <span class="text-muted">Pagado:</span> <strong>@pago.Importe(pago.MontoPagado)</strong>
+                                                    </div>
+                                                    <button type="button" class="btn btn-outline-primary btn-xs mt-1 btn-ver-pago" data-guid="@det.GuidRegistro">
+                                                        <i class="fas fa-eye mr-1"></i>Ver pago
+                                                    </button>
+                                                }
+                                            </td>
                                             <td class="text-right">@(det.MtoSubtotal?.ToString("N2") ?? "--")</td>
                                             <td class="text-right">@(det.MtoIgv?.ToString("N2") ?? "--")</td>
                                             <td class="text-right">@(det.MtoRenta?.ToString("N2") ?? "--")</td>
@@ -353,7 +383,7 @@
                                 else
                                 {
                                     <tr>
-                                        <td colspan="16" class="text-center text-muted py-3">
+                                        <td colspan="17" class="text-center text-muted py-3">
                                             <i class="fas fa-inbox fa-2x mb-2"></i>
                                             <p class="mb-0">No hay detalle de liquidaciones</p>
                                         </td>
@@ -364,7 +394,7 @@
                             {
                                 <tfoot class="bg-light font-weight-bold">
                                     <tr>
-                                        <td colspan="11" class="text-right">TOTAL GENERAL:</td>
+                                        <td colspan="12" class="text-right">TOTAL GENERAL:</td>
                                         <td class="text-right">@(detalleLiquidaciones.Sum(d => d.MtoSubtotal ?? 0).ToString("N2"))</td>
                                         <td class="text-right">@(detalleLiquidaciones.Sum(d => d.MtoIgv ?? 0).ToString("N2"))</td>
                                         <td class="text-right">@(detalleLiquidaciones.Sum(d => d.MtoRenta ?? 0).ToString("N2"))</td>
@@ -589,12 +619,38 @@
 
 @Html.AntiForgeryToken()
 
+<div class="modal fade" id="modalPago" tabindex="-1" role="dialog" aria-labelledby="modalPagoTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header py-2" style="background-color: #5d1665; color: #fff;">
+                <h5 class="modal-title" id="modalPagoTitulo" style="font-size: 1rem;">Detalle del pago</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body" id="modalPagoCuerpo"></div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <input type="hidden" id="hdnGuidOrdenPago" value="@Model.GuidRegistro" />
 <input type="hidden" value="@TempData["APP_RESPONSE"]" id="app-response" />
 <input type="hidden" value="@TempData["APP_MESSAGE"]" id="app-message" />
 
 @section Scripts {
     <script type="text/javascript">
+        // ---- Detalle del pago de una factura (se carga al pedirlo) ----
+        $(document).on('click', '.btn-ver-pago', function () {
+            var guid = $(this).data('guid');
+            var cuerpo = $('#modalPagoCuerpo');
+            cuerpo.html('<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-1"></i>Cargando…</div>');
+            $('#modalPago').modal('show');
+            $.get('@Url.Action("DetallePago", "OrdenPago")', { guid: guid })
+                .done(function (html) { cuerpo.html(html); })
+                .fail(function () { cuerpo.html('<div class="alert alert-warning mb-0">No se pudo cargar el detalle del pago.</div>'); });
+        });
+
         // --- Liquidaciones 2: Treeview ---
         function liq2Toggle(id, rowEl) {
             var detRow = document.getElementById(id);
