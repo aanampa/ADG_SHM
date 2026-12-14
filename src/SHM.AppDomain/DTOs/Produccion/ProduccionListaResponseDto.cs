@@ -86,6 +86,9 @@ public class ProduccionListaResponseDto
     public string? TipoEntidadMedica { get; set; }
     public string? DesTipoEntidadMedica { get; set; }
 
+    /// <summary>SHM_PRODUCCION.TIPO_ENTIDAD_MEDICA (TipoEntidadMedica viene del maestro). Solo la llena el detalle por GUID.</summary>
+    public string? TipoEntidadMedicaProduccion { get; set; }
+
     // Comprobante concatenado (Serie-Numero)
     public string? ComprobanteFactura => !string.IsNullOrEmpty(Serie) && !string.IsNullOrEmpty(Numero)
         ? $"{Serie}-{Numero}"

@@ -2318,8 +2318,8 @@ public class FacturasController : BaseController
             var tablaDetalle = await _tablaDetalleService.GetTablaDetalleByCodigoAsync("TIPO_COMPROBANTE", tipoComprobante);
             var descripcionTipo = tablaDetalle?.Descripcion ?? tipoComprobante;
 
-            // FLG_CIAMEDICA: 0=MEDICO, 1=CIA MEDICA
-            var flgCiaMedica = produccion.TipoEntidadMedica == "1" ? "1" : "0";
+            // FLG_CIAMEDICA: 0=MEDICO, 1=CIA MEDICA. Se toma de la produccion (SHM_PRODUCCION), no del maestro
+            var flgCiaMedica = produccion.TipoEntidadMedicaProduccion?.Trim() == "1" ? "1" : "0";
 
             // Formatear numero a 7 digitos
             var numeroFormateado7 = numero;

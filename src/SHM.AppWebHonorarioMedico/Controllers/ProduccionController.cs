@@ -1193,8 +1193,8 @@ public class ProduccionController : Controller
             var tablaDetalle = await _tablaDetalleService.GetTablaDetalleByCodigoAsync("TIPO_COMPROBANTE", tipoComprobante);
             var descripcionTipo = tablaDetalle?.Descripcion ?? tipoComprobante;
 
-            // FLG_CIAMEDICA: 1=CIA MEDICA, 0=MEDICO
-            var flgCiaMedica = produccion.TipoEntidadMedica == "1" ? "1" : "0";
+            // FLG_CIAMEDICA: 1=CIA MEDICA, 0=MEDICO. Se toma de la produccion (SHM_PRODUCCION), no del maestro
+            var flgCiaMedica = produccion.TipoEntidadMedicaProduccion?.Trim() == "1" ? "1" : "0";
 
             // Formatear numero a 7 digitos
             var numero = produccion.Numero ?? "";

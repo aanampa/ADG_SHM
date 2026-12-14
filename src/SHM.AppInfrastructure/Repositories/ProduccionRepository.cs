@@ -837,6 +837,7 @@ public class ProduccionRepository : IProduccionRepository
                 em.RUC AS Ruc,
                 em.RAZON_SOCIAL AS RazonSocial,
                 em.TIPO_ENTIDAD_MEDICA AS TipoEntidadMedica,
+                p.TIPO_ENTIDAD_MEDICA AS TipoEntidadMedicaProduccion,
                 tem.DESCRIPCION AS DesTipoEntidadMedica
             FROM SHM_PRODUCCION p
             LEFT JOIN SHM_SEDE s ON s.ID_SEDE = p.ID_SEDE
