@@ -1,0 +1,202 @@
+-- =============================================================================
+-- PARCHE PRODUCCION 1 de 2 - ESTRUCTURA (esquema SHM_PROD)
+-- =============================================================================
+-- Descripcion : Cambios de estructura (columnas, tablas, secuencias, comentarios) hechos desde el
+--               alta de produccion (Req 01, 02, 05, 06, 07 y 08), comparados contra la estructura
+--               actual de SHM_PRODUCCION, SHM_SEDE y SHM_SEG_USUARIO (db/referencias).
+--               Es REPETIBLE: si un cambio ya existe, Oracle muestra su error (ORA-01430, ORA-00955...)
+--               y el script sigue.
+-- Autor       : ADG Antonio
+-- Fecha       : 2026-12-13
+-- Ambiente    : PRODUCCION (conectar como el usuario dueno del esquema SHM_PROD)
+--
+-- CAMBIOS
+--   SHM_PRODUCCION    +7 columnas : CODSAP_CPM, CODSAP_DETRAC, PAGO_FECHA_NOTIFICACION,
+--                                   PAGO_FLG_ESTADO, PAGO_MONTO_DESCUENTO, PAGO_NUMERO_RETENCION,
+--                                   PAGO_MONTO_RETENCION
+--   SHM_SEDE          +1 columna  : CODIGO_SOCIEDAD_SAP
+--   SHM_SEG_USUARIO   +2 columnas : FECHA_ENVIO_BIENVENIDA, FECHA_ACTIVACION
+--   SHM_ORDEN_PAGO    +1 columna  : FECHA_APROBACION (si ya existe da ORA-01430: ignorar)
+--   Tablas nuevas                 : SHM_ORDEN_PAGO_LIBERACION, SHM_PRODUCCION_PAGO_DESCUENTO
+--   Secuencias nuevas             : SHM_ORDEN_PAGO_LIBERACION_SEQ, SHM_PRODUCCION_PAGO_DSCTO_SEQ
+--
+-- ANTES DE EJECUTAR
+--   1. Respaldo (export) de SHM_PRODUCCION, SHM_SEDE y SHM_SEG_USUARIO.
+--   2. Ejecutar fuera de horario: ALTER TABLE necesita un bloqueo breve (ORA-00054 = reintentar).
+--   3. Ejecutar con SQL*Plus:  @patch_20261213_1_estructura.sql
+--
+-- DESPUES
+--   Ejecutar el parche 2 de 2 (datos): patch_20261213_2_datos.sql
+-- =============================================================================
+
+SET DEFINE OFF
+SET FEEDBACK ON
+
+PROMPT === Usuario conectado (debe ser el dueno del esquema SHM_PROD) ===
+SELECT USER AS USUARIO, SYS_CONTEXT('USERENV', 'DB_NAME') AS BASE FROM DUAL;
+
+-- -----------------------------------------------------------------------------
+-- PARTE 1 - Columnas y tablas
+-- -----------------------------------------------------------------------------
+-- Si un cambio ya existe (ORA-01430, ORA-00955, ORA-02260, ORA-02261, ORA-02275, ORA-01408) Oracle
+-- muestra el error y el script SIGUE con el siguiente: es normal al repetir el script.
+WHENEVER SQLERROR CONTINUE
+
+PROMPT --- SHM_PRODUCCION (Req 01, 06 y 08)
+ALTER TABLE SHM_PRODUCCION ADD CODSAP_CPM VARCHAR2(18)
+/
+ALTER TABLE SHM_PRODUCCION ADD CODSAP_DETRAC VARCHAR2(20)
+/
+ALTER TABLE SHM_PRODUCCION ADD PAGO_FECHA_NOTIFICACION DATE
+/
+ALTER TABLE SHM_PRODUCCION ADD PAGO_FLG_ESTADO NUMBER(3)
+/
+ALTER TABLE SHM_PRODUCCION ADD PAGO_MONTO_DESCUENTO NUMBER(15,2)
+/
+ALTER TABLE SHM_PRODUCCION ADD PAGO_NUMERO_RETENCION VARCHAR2(50)
+/
+ALTER TABLE SHM_PRODUCCION ADD PAGO_MONTO_RETENCION NUMBER(15,2)
+/
+
+PROMPT --- SHM_SEDE (Req 02)
+ALTER TABLE SHM_SEDE ADD CODIGO_SOCIEDAD_SAP VARCHAR2(4)
+/
+
+PROMPT --- SHM_SEG_USUARIO (Req 05)
+ALTER TABLE SHM_SEG_USUARIO ADD FECHA_ENVIO_BIENVENIDA DATE
+/
+ALTER TABLE SHM_SEG_USUARIO ADD FECHA_ACTIVACION DATE
+/
+
+PROMPT --- SHM_ORDEN_PAGO (si ya existe la columna, el ALTER da ORA-01430: ignorar)
+ALTER TABLE SHM_ORDEN_PAGO ADD FECHA_APROBACION DATE
+/
+-- Completa la fecha de las ordenes ya aprobadas (solo las que la tienen vacia; se puede repetir)
+UPDATE SHM_ORDEN_PAGO op
+   SET op.FECHA_APROBACION = (SELECT MAX(opa.FECHA_APROBACION)
+                                FROM SHM_ORDEN_PAGO_APROBACION opa
+                               WHERE opa.ID_ORDEN_PAGO = op.ID_ORDEN_PAGO
+                                 AND opa.ESTADO = 'APROBADO' AND opa.ACTIVO = 1)
+ WHERE op.ESTADO IN ('APROBADO', 'PAGADO') AND op.ACTIVO = 1 AND op.FECHA_APROBACION IS NULL
+/
+
+PROMPT --- Liberacion de pagos en SAP (Req 02)
+CREATE SEQUENCE SHM_ORDEN_PAGO_LIBERACION_SEQ START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE
+/
+CREATE TABLE SHM_ORDEN_PAGO_LIBERACION(
+    ID_ORDEN_PAGO_LIBERACION Number NOT NULL,
+    ID_ORDEN_PAGO Number NOT NULL,
+    ID_PRODUCCION Number NOT NULL,
+    SOCIEDAD Varchar2(4),
+    DOCUMENTO Varchar2(10),
+    EJERCICIO Varchar2(4),
+    DOCUMENTO_DT Varchar2(10),
+    ESTADO_LIBERACION Varchar2(20) NOT NULL,
+    INTENTOS Number(3) DEFAULT 0 NOT NULL,
+    FECHA_LIBERACION Date,
+    MENSAJE_SAP Varchar2(2000),
+    RESPUESTA_SAP Varchar2(4000),
+    GUID_REGISTRO Varchar2(100) NOT NULL,
+    ACTIVO Number(1) NOT NULL,
+    ID_CREADOR Number NOT NULL,
+    FECHA_CREACION Date NOT NULL,
+    ID_MODIFICADOR Number,
+    FECHA_MODIFICACION Date)
+/
+ALTER TABLE SHM_ORDEN_PAGO_LIBERACION ADD CONSTRAINT PK_SHM_ORDEN_PAGO_LIBERACION PRIMARY KEY (ID_ORDEN_PAGO_LIBERACION)
+/
+ALTER TABLE SHM_ORDEN_PAGO_LIBERACION ADD CONSTRAINT UK_SHM_OP_LIBERACION UNIQUE (ID_ORDEN_PAGO, ID_PRODUCCION)
+/
+ALTER TABLE SHM_ORDEN_PAGO_LIBERACION ADD CONSTRAINT FK_SHM_OP_LIBERACION_OP FOREIGN KEY (ID_ORDEN_PAGO) REFERENCES SHM_ORDEN_PAGO (ID_ORDEN_PAGO)
+/
+ALTER TABLE SHM_ORDEN_PAGO_LIBERACION ADD CONSTRAINT FK_SHM_OP_LIBERACION_PROD FOREIGN KEY (ID_PRODUCCION) REFERENCES SHM_PRODUCCION (ID_PRODUCCION)
+/
+ALTER TABLE SHM_ORDEN_PAGO_LIBERACION ADD CONSTRAINT CK_SHM_OP_LIBERACION_ESTADO CHECK (ESTADO_LIBERACION IN ('PENDIENTE', 'LIBERADO', 'ERROR'))
+/
+
+PROMPT --- Detalle de descuentos del pago HHMM (Req 08)
+CREATE SEQUENCE SHM_PRODUCCION_PAGO_DSCTO_SEQ START WITH 1 INCREMENT BY 1 NOCACHE NOCYCLE
+/
+CREATE TABLE SHM_PRODUCCION_PAGO_DESCUENTO (
+    ID_PRODUCCION_PAGO_DESCUENTO  NUMBER    NOT NULL,
+    ID_PRODUCCION                 NUMBER    NOT NULL,
+    ORDEN                         NUMBER(5) NOT NULL,
+    TIPO_DESCUENTO                VARCHAR2(20 CHAR),
+    DESCRIPCION_DESCUENTO         VARCHAR2(300 CHAR),
+    MTO_ITEM                      NUMBER(15,2),
+    NUMERO_DOCUMENTO              VARCHAR2(50 CHAR),
+    GUID_REGISTRO                 VARCHAR2(100),
+    ACTIVO                        NUMBER(1) DEFAULT 1 NOT NULL,
+    ID_CREADOR                    NUMBER,
+    FECHA_CREACION                DATE,
+    ID_MODIFICADOR                NUMBER,
+    FECHA_MODIFICACION            DATE)
+/
+ALTER TABLE SHM_PRODUCCION_PAGO_DESCUENTO ADD CONSTRAINT PK_SHM_PROD_PAGO_DSCTO PRIMARY KEY (ID_PRODUCCION_PAGO_DESCUENTO)
+/
+ALTER TABLE SHM_PRODUCCION_PAGO_DESCUENTO ADD CONSTRAINT FK_SHM_PROD_PAGO_DSCTO_01 FOREIGN KEY (ID_PRODUCCION) REFERENCES SHM_PRODUCCION (ID_PRODUCCION)
+/
+CREATE INDEX IX_SHM_PROD_PAGO_DSCTO ON SHM_PRODUCCION_PAGO_DESCUENTO (ID_PRODUCCION)
+/
+
+-- Desde aqui, ante un error el script se detiene
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
+
+-- Comentarios (se pueden repetir sin problema)
+COMMENT ON COLUMN SHM_PRODUCCION.CODSAP_CPM IS 'Codigo SAP (numero de documento) que representa a la factura'
+/
+COMMENT ON COLUMN SHM_PRODUCCION.CODSAP_DETRAC IS 'Codigo SAP (numero de documento) que representa a la detraccion de la factura'
+/
+COMMENT ON COLUMN SHM_PRODUCCION.PAGO_FECHA_NOTIFICACION IS 'Fecha en que se aviso por correo a la compania medica que la factura fue pagada. NULL = no avisada'
+/
+COMMENT ON COLUMN SHM_PRODUCCION.PAGO_FLG_ESTADO IS 'Estado del pago informado por HHMM (6 = pagado). Solo lo llena el API de pagos'
+/
+COMMENT ON COLUMN SHM_PRODUCCION.PAGO_MONTO_DESCUENTO IS 'Total de descuentos informado por HHMM (incluye la detraccion)'
+/
+COMMENT ON COLUMN SHM_PRODUCCION.PAGO_NUMERO_RETENCION IS 'Numero del comprobante de retencion informado por HHMM'
+/
+COMMENT ON COLUMN SHM_PRODUCCION.PAGO_MONTO_RETENCION IS 'Monto de retencion informado por HHMM'
+/
+COMMENT ON COLUMN SHM_SEDE.CODIGO_SOCIEDAD_SAP IS 'Codigo de sociedad SAP de la sede (ej. 1001). Se envia en la liberacion de pagos'
+/
+COMMENT ON COLUMN SHM_SEG_USUARIO.FECHA_ENVIO_BIENVENIDA IS 'Fecha en que se envio el correo de bienvenida con el enlace para crear la contrasena (carga masiva)'
+/
+COMMENT ON COLUMN SHM_SEG_USUARIO.FECHA_ACTIVACION IS 'Fecha en que el usuario creo su contrasena desde el enlace de bienvenida'
+/
+COMMENT ON TABLE SHM_ORDEN_PAGO_LIBERACION IS 'Resultado de la liberacion en SAP de cada comprobante de una orden de pago'
+/
+COMMENT ON TABLE SHM_PRODUCCION_PAGO_DESCUENTO IS 'Detalle de descuentos del pago de una factura, informado por HHMM'
+/
+
+
+PROMPT
+PROMPT === VERIFICACION DE ESTRUCTURA (todas las filas deben decir OK) ===
+SELECT 'Columna ' || t.tabla || '.' || t.col AS OBJETO,
+       CASE WHEN c.COLUMN_NAME IS NULL THEN 'FALTA' ELSE 'OK' END AS ESTADO
+  FROM (SELECT 'SHM_PRODUCCION' tabla, 'CODSAP_CPM' col FROM DUAL UNION ALL
+        SELECT 'SHM_PRODUCCION', 'CODSAP_DETRAC' FROM DUAL UNION ALL
+        SELECT 'SHM_PRODUCCION', 'PAGO_FECHA_NOTIFICACION' FROM DUAL UNION ALL
+        SELECT 'SHM_PRODUCCION', 'PAGO_FLG_ESTADO' FROM DUAL UNION ALL
+        SELECT 'SHM_PRODUCCION', 'PAGO_MONTO_DESCUENTO' FROM DUAL UNION ALL
+        SELECT 'SHM_PRODUCCION', 'PAGO_NUMERO_RETENCION' FROM DUAL UNION ALL
+        SELECT 'SHM_PRODUCCION', 'PAGO_MONTO_RETENCION' FROM DUAL UNION ALL
+        SELECT 'SHM_SEDE', 'CODIGO_SOCIEDAD_SAP' FROM DUAL UNION ALL
+        SELECT 'SHM_SEG_USUARIO', 'FECHA_ENVIO_BIENVENIDA' FROM DUAL UNION ALL
+        SELECT 'SHM_SEG_USUARIO', 'FECHA_ACTIVACION' FROM DUAL UNION ALL
+        SELECT 'SHM_ORDEN_PAGO', 'FECHA_APROBACION' FROM DUAL) t
+  LEFT JOIN USER_TAB_COLUMNS c ON c.TABLE_NAME = t.tabla AND c.COLUMN_NAME = t.col
+UNION ALL
+SELECT 'Tabla ' || t.nombre, CASE WHEN u.TABLE_NAME IS NULL THEN 'FALTA' ELSE 'OK' END
+  FROM (SELECT 'SHM_ORDEN_PAGO_LIBERACION' nombre FROM DUAL UNION ALL
+        SELECT 'SHM_PRODUCCION_PAGO_DESCUENTO' FROM DUAL) t
+  LEFT JOIN USER_TABLES u ON u.TABLE_NAME = t.nombre
+UNION ALL
+SELECT 'Secuencia ' || t.nombre, CASE WHEN s.SEQUENCE_NAME IS NULL THEN 'FALTA' ELSE 'OK' END
+  FROM (SELECT 'SHM_ORDEN_PAGO_LIBERACION_SEQ' nombre FROM DUAL UNION ALL
+        SELECT 'SHM_PRODUCCION_PAGO_DSCTO_SEQ' FROM DUAL) t
+  LEFT JOIN USER_SEQUENCES s ON s.SEQUENCE_NAME = t.nombre
+ORDER BY 2 DESC, 1;
+
+PROMPT
+PROMPT Si todo esta OK ejecutar:  COMMIT;   (el UPDATE de FECHA_APROBACION es lo unico que necesita COMMIT)
+PROMPT Luego ejecutar el parche 2 de 2 (datos).
