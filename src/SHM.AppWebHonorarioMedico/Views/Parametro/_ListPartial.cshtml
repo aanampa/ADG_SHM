@@ -27,6 +27,7 @@
                                     "FECHA" => "badge-info",
                                     "LOGICO" => "badge-warning",
                                     "TEXTO" => "badge-secondary",
+                                    "NUMERICO" => "badge-primary",
                                     _ => "badge-light"
                                 };
                                 var tipoTexto = item.TipoParametro switch
@@ -34,6 +35,7 @@
                                     "FECHA" => "Fecha",
                                     "LOGICO" => "Logico",
                                     "TEXTO" => "Texto",
+                                    "NUMERICO" => "Numerico",
                                     _ => item.TipoParametro ?? "-"
                                 };
                             }
