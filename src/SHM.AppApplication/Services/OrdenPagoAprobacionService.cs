@@ -224,21 +224,53 @@ public class OrdenPagoAprobacionService : IOrdenPagoAprobacionService
 
     /// <summary>
     /// Notifica al area de Tesoreria que una orden de pago ha sido completamente aprobada.
-    /// Lee los destinatarios desde el parametro TESORERIA_EMAILS (separados por punto y coma).
+    /// Destinatarios: correos del parametro TESORERIA_EMAILS (separados por punto y coma) mas los usuarios
+    /// activos con rol TESORERIA asignados a la sede de la orden. Sin duplicados.
     /// </summary>
+    /// <modified>ADG - 2026-12-18 - Se agrega notificacion a usuarios con rol TESORERIA de la sede</modified>
     private async Task NotificarTesoreriaAsync(int idOrdenPago, List<OrdenPagoAprobacion> aprobaciones)
     {
         try
         {
-            var parametro = await _parametroRepository.GetByCodigoAsync("TESORERIA_EMAILS");
-            if (parametro == null || string.IsNullOrWhiteSpace(parametro.Valor))
-            {
-                _logger.LogWarning("Parametro TESORERIA_EMAILS no encontrado o vacio. No se enviara notificacion a Tesoreria.");
-                return;
-            }
-
             var ordenPago = await _ordenPagoRepository.GetByIdAsync(idOrdenPago);
             if (ordenPago == null) return;
+
+            // Destinatarios: correos del parametro + usuarios con rol TESORERIA de la sede de la orden
+            var emails = new List<string>();
+            var emailsParametro = new List<string>();
+            var emailsRol = new List<string>();
+
+            var parametro = await _parametroRepository.GetByCodigoAsync("TESORERIA_EMAILS");
+            if (parametro != null && !string.IsNullOrWhiteSpace(parametro.Valor))
+            {
+                emailsParametro.AddRange(parametro.Valor
+                    .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            }
+            else
+            {
+                _logger.LogWarning("Parametro TESORERIA_EMAILS no encontrado o vacio.");
+            }
+
+            if (ordenPago.IdSede > 0)
+            {
+                var correosRol = await _usuarioRepository.GetEmailsByRolYSedeAsync("TESORERIA", ordenPago.IdSede);
+                emailsRol.AddRange(correosRol.Select(e => e.Trim()));
+            }
+
+            emails.AddRange(emailsParametro);
+            emails.AddRange(emailsRol);
+
+            // Sin duplicados (sin distinguir mayusculas)
+            emails = emails
+                .Where(e => !string.IsNullOrWhiteSpace(e))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (emails.Count == 0)
+            {
+                _logger.LogWarning("Orden de pago {IdOrdenPago}: no hay destinatarios de Tesoreria. No se enviara notificacion.", idOrdenPago);
+                return;
+            }
 
             // Construir filas HTML del historial de aprobaciones
             var aprobadas = aprobaciones
@@ -258,14 +290,15 @@ public class OrdenPagoAprobacionService : IOrdenPagoAprobacionService
                     """;
             }));
 
-            var emails = parametro.Valor
-                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Where(e => !string.IsNullOrEmpty(e))
-                .ToList();
+            _logger.LogInformation(
+                "Notificacion Tesoreria - Orden de pago {NumeroOP} (Id {IdOrdenPago}), sede {Sede} (Id {IdSede}): se enviara a {Total} destinatario(s) [{Destinatarios}]. Origen: parametro TESORERIA_EMAILS={CantParametro}, usuarios rol TESORERIA de la sede={CantRol}",
+                ordenPago.NumeroOrdenPago ?? "-", idOrdenPago, ordenPago.NombreSede ?? "-", ordenPago.IdSede,
+                emails.Count, string.Join("; ", emails), emailsParametro.Count, emailsRol.Count);
 
+            var enviados = 0;
             foreach (var email in emails)
             {
-                await _emailService.EnviarEmailNotificacionTesoreriaAsync(
+                var ok = await _emailService.EnviarEmailNotificacionTesoreriaAsync(
                     email,
                     ordenPago.NumeroOrdenPago ?? "-",
                     ordenPago.NombreSede ?? "-",
@@ -274,7 +307,22 @@ public class OrdenPagoAprobacionService : IOrdenPagoAprobacionService
                     ordenPago.MtoTotalAcum,
                     filasHtml,
                     idOrdenPago);
+
+                if (ok)
+                {
+                    enviados++;
+                    _logger.LogInformation("Notificacion Tesoreria - Correo ENVIADO a {Email}. Orden de pago {NumeroOP} (Id {IdOrdenPago})",
+                        email, ordenPago.NumeroOrdenPago ?? "-", idOrdenPago);
+                }
+                else
+                {
+                    _logger.LogWarning("Notificacion Tesoreria - Correo NO enviado a {Email}. Orden de pago {NumeroOP} (Id {IdOrdenPago}). Ver SHM_EMAIL_LOG",
+                        email, ordenPago.NumeroOrdenPago ?? "-", idOrdenPago);
+                }
             }
+
+            _logger.LogInformation("Notificacion Tesoreria - Resumen orden de pago {NumeroOP} (Id {IdOrdenPago}): {Enviados} de {Total} correo(s) enviados",
+                ordenPago.NumeroOrdenPago ?? "-", idOrdenPago, enviados, emails.Count);
         }
         catch (Exception ex)
         {

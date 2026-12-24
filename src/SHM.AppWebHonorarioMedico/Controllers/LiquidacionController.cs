@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ClosedXML.Excel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SHM.AppDomain.Constants;
@@ -287,6 +288,163 @@ public class LiquidacionController : Controller
             _logger.LogError(ex, "Error al obtener producciones de liquidacion {Codigo}", codigoLiquidacion);
             return PartialView("_ProduccionesModalPartial", new List<LiquidacionItemViewModel>());
         }
+    }
+
+    /// <summary>
+    /// Exporta a Excel las liquidaciones pendientes de orden de pago (lo que muestra la pantalla),
+    /// respetando la sede del usuario y el filtro de banco. Hojas: resumen por liquidacion y detalle de facturas.
+    /// No incluye datos de cuentas bancarias.
+    ///
+    /// <author>ADG</author>
+    /// <created>2026-12-18</created>
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> ExportarExcel(int? idBanco)
+    {
+        try
+        {
+            var idSede = GetCurrentUserIdSede();
+            if (!idSede.HasValue || idSede.Value <= 0)
+            {
+                return BadRequest("No se pudo determinar la sede del usuario.");
+            }
+
+            var grupos = (await _liquidacionService.GetGruposAsync(idBanco, idSede.Value)).ToList();
+            if (grupos.Count == 0)
+            {
+                return BadRequest("No hay liquidaciones para exportar con los filtros actuales.");
+            }
+
+            using var wb = new XLWorkbook();
+
+            // ---------- Hoja 1: Resumen por Liquidacion ----------
+            var wsR = wb.Worksheets.Add("Resumen por Liquidación");
+            wsR.Cell(1, 1).Value = "Liquidaciones pendientes de Orden de Pago";
+            wsR.Cell(1, 1).Style.Font.Bold = true;
+            wsR.Cell(1, 1).Style.Font.FontSize = 14;
+            wsR.Cell(2, 1).Value = $"Sede: {User.FindFirstValue("NombreSede") ?? "-"}   |   Banco: {(idBanco.HasValue ? (grupos.First().NombreBanco ?? "-") : "Todos")}   |   Generado: {DateTime.Now:dd/MM/yyyy HH:mm}";
+
+            var hR = new[] { "Nº", "Cód. Liquidación", "Tipo Médico", "Tipo Liquidación", "Tipo Rubro", "Período", "Descripción", "Banco", "Cant. Facturas", "Total S/." };
+            EstiloEncabezado(wsR, 4, hR);
+
+            var fila = 5;
+            var n = 1;
+            foreach (var g in grupos)
+            {
+                wsR.Cell(fila, 1).Value = n++;
+                wsR.Cell(fila, 2).Value = g.NumeroLiquidacion ?? "-";
+                wsR.Cell(fila, 3).Value = g.DesTipoMedico ?? "-";
+                wsR.Cell(fila, 4).Value = g.DesTipoProduccion ?? "-";
+                wsR.Cell(fila, 5).Value = g.DesTipoRubro ?? "-";
+                wsR.Cell(fila, 6).Value = g.PeriodoLiquidacion ?? "-";
+                wsR.Cell(fila, 7).Value = g.Descripcion ?? "-";
+                wsR.Cell(fila, 8).Value = g.NombreBanco ?? "-";
+                wsR.Cell(fila, 9).Value = g.CantidadFacturas;
+                wsR.Cell(fila, 10).Value = g.MtoTotal ?? 0m;
+                fila++;
+            }
+            var ultimaR = fila - 1;
+            wsR.Cell(fila, 8).Value = "TOTAL";
+            wsR.Cell(fila, 9).FormulaA1 = $"SUM(I5:I{ultimaR})";
+            wsR.Cell(fila, 10).FormulaA1 = $"SUM(J5:J{ultimaR})";
+            wsR.Range(fila, 1, fila, hR.Length).Style.Font.Bold = true;
+            wsR.Range(fila, 1, fila, hR.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF3CD");
+            wsR.Range(5, 10, fila, 10).Style.NumberFormat.Format = "#,##0.00";
+            wsR.Range(4, 1, ultimaR, hR.Length).SetAutoFilter();
+            wsR.SheetView.FreezeRows(4);
+            wsR.Columns().AdjustToContents();
+
+            // ---------- Hoja 2: Detalle de Facturas ----------
+            var wsD = wb.Worksheets.Add("Detalle de Facturas");
+            wsD.Cell(1, 1).Value = "Detalle de facturas por liquidación";
+            wsD.Cell(1, 1).Style.Font.Bold = true;
+            wsD.Cell(1, 1).Style.Font.FontSize = 14;
+            wsD.Cell(2, 1).Value = wsR.Cell(2, 1).Value;
+
+            var hD = new[] { "Nº", "Cód. Liquidación", "Tipo Médico", "Tipo Liquidación", "Tipo Rubro", "Período", "Descripción",
+                "Cód. Producción", "Nº Producción", "RUC", "Cía Médica", "Comprobante", "F. Emisión", "Banco", "Moneda", "Total S/." };
+            EstiloEncabezado(wsD, 4, hD);
+
+            fila = 5;
+            n = 1;
+            foreach (var g in grupos)
+            {
+                var facturas = await _liquidacionService.GetProduccionesByCodigoLiquidacionAsync(
+                    g.CodigoLiquidacion ?? "", idSede.Value, g.IdBanco);
+
+                foreach (var p in facturas)
+                {
+                    wsD.Cell(fila, 1).Value = n++;
+                    wsD.Cell(fila, 2).Value = g.NumeroLiquidacion ?? "-";
+                    wsD.Cell(fila, 3).Value = g.DesTipoMedico ?? "-";
+                    wsD.Cell(fila, 4).Value = g.DesTipoProduccion ?? "-";
+                    wsD.Cell(fila, 5).Value = g.DesTipoRubro ?? "-";
+                    wsD.Cell(fila, 6).Value = g.PeriodoLiquidacion ?? "-";
+                    wsD.Cell(fila, 7).Value = g.Descripcion ?? "-";
+                    wsD.Cell(fila, 8).Value = p.CodigoProduccion ?? "-";
+                    wsD.Cell(fila, 9).Value = p.NumeroProduccion ?? "-";
+                    wsD.Cell(fila, 10).Value = p.Ruc ?? "-";
+                    wsD.Cell(fila, 10).Style.NumberFormat.Format = "@";
+                    wsD.Cell(fila, 11).Value = !string.IsNullOrEmpty(p.CodigoEntidad) ? $"{p.CodigoEntidad} - {p.RazonSocial}" : (p.RazonSocial ?? "-");
+                    wsD.Cell(fila, 12).Value = !string.IsNullOrEmpty(p.Serie) && !string.IsNullOrEmpty(p.Numero) ? $"{p.Serie}-{p.Numero}" : "-";
+                    if (p.FechaEmision.HasValue)
+                    {
+                        wsD.Cell(fila, 13).Value = p.FechaEmision.Value;
+                        wsD.Cell(fila, 13).Style.DateFormat.Format = "dd/MM/yyyy";
+                    }
+                    else
+                    {
+                        wsD.Cell(fila, 13).Value = "-";
+                    }
+                    wsD.Cell(fila, 14).Value = p.NombreBanco ?? g.NombreBanco ?? "-";
+                    wsD.Cell(fila, 15).Value = p.Moneda ?? "-";
+                    wsD.Cell(fila, 16).Value = p.MtoTotal ?? 0m;
+                    fila++;
+                }
+            }
+            var ultimaD = fila - 1;
+            if (ultimaD >= 5)
+            {
+                wsD.Cell(fila, 15).Value = "TOTAL";
+                wsD.Cell(fila, 16).FormulaA1 = $"SUM(P5:P{ultimaD})";
+                wsD.Range(fila, 1, fila, hD.Length).Style.Font.Bold = true;
+                wsD.Range(fila, 1, fila, hD.Length).Style.Fill.BackgroundColor = XLColor.FromHtml("#FFF3CD");
+                wsD.Range(5, 16, fila, 16).Style.NumberFormat.Format = "#,##0.00";
+                wsD.Range(4, 1, ultimaD, hD.Length).SetAutoFilter();
+            }
+            wsD.SheetView.FreezeRows(4);
+            wsD.Columns().AdjustToContents();
+
+            using var ms = new MemoryStream();
+            wb.SaveAs(ms);
+            var nombre = $"LiquidacionesPendientes_{DateTime.Now:yyyyMMdd}.xlsx";
+
+            _logger.LogInformation("Exportando liquidaciones pendientes. Grupos: {Grupos}, Facturas: {Facturas}, Banco: {Banco}",
+                grupos.Count, n - 1, idBanco?.ToString() ?? "Todos");
+
+            return File(ms.ToArray(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nombre);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error al exportar liquidaciones pendientes");
+            return StatusCode(500, "Error al generar el archivo Excel.");
+        }
+    }
+
+    private static void EstiloEncabezado(IXLWorksheet ws, int fila, string[] titulos)
+    {
+        for (var i = 0; i < titulos.Length; i++)
+        {
+            ws.Cell(fila, i + 1).Value = titulos[i];
+        }
+        var rango = ws.Range(fila, 1, fila, titulos.Length);
+        rango.Style.Font.Bold = true;
+        rango.Style.Font.FontColor = XLColor.White;
+        rango.Style.Fill.BackgroundColor = XLColor.FromHtml("#6c757d");
+        rango.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        rango.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        rango.Style.Alignment.WrapText = true;
     }
 
     /// <summary>

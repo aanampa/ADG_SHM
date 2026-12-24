@@ -346,6 +346,8 @@ public class OrdenPagoLiquidacionRepository : IOrdenPagoLiquidacionRepository
                 B.NOMBRE_BANCO AS NombreBanco,
                 T1.GUID_REGISTRO AS GuidRegistro,
                 T1.ID_PRODUCCION AS IdProduccion,
+                T1.CODIGO_PRODUCCION AS CodigoProduccion,
+                T1.NUMERO_PRODUCCION AS NumeroProduccion,
                 ECB.MONEDA AS Moneda,
                 T1.ESTADO AS Estado,
                 T1.PAGO_FECHA AS PagoFecha,

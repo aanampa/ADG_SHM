@@ -401,7 +401,41 @@
         }
 
         function exportToExcel() {
-            toastr.info('Funcionalidad en desarrollo', 'Exportar');
+            // Exporta lo filtrado (sede del usuario + banco seleccionado)
+            const idBanco = $('#cboBanco').val() || '';
+            const params = new URLSearchParams({ idBanco: idBanco });
+
+            f_loading();
+            fetch('@Url.Action("ExportarExcel")?' + params.toString())
+                .then(async response => {
+                    if (!response.ok) {
+                        throw new Error(await response.text());
+                    }
+                    const disposition = response.headers.get('Content-Disposition') || '';
+                    const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+                    const nombre = match ? decodeURIComponent(match[1]) : 'LiquidacionesPendientes.xlsx';
+                    return response.blob().then(blob => ({ blob, nombre }));
+                })
+                .then(({ blob, nombre }) => {
+                    f_remove_loading();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = nombre;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    window.URL.revokeObjectURL(url);
+                })
+                .catch(error => {
+                    f_remove_loading();
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Exportar',
+                        text: error.message || 'No se pudo generar el archivo.',
+                        confirmButtonColor: '#f26522'
+                    });
+                });
         }
 
         // Ver producciones de una liquidacion en modal

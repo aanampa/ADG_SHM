@@ -124,4 +124,10 @@ public interface IUsuarioRepository
     /// Invierte el estado ACTIVO de un usuario (1→0 o 0→1).
     /// </summary>
     Task<bool> ToggleActivoAsync(string guidRegistro, int idModificador);
+
+    /// <summary>
+    /// Obtiene los correos de los usuarios activos con el rol indicado (por codigo) asignados a una sede.
+    /// Solo devuelve usuarios con correo registrado.
+    /// </summary>
+    Task<IEnumerable<string>> GetEmailsByRolYSedeAsync(string codigoRol, int idSede);
 }

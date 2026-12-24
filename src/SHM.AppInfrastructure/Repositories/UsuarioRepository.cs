@@ -800,4 +800,26 @@ public class UsuarioRepository : IUsuarioRepository
         var rowsAffected = await connection.ExecuteAsync(sql, new { GuidRegistro = guidRegistro, IdModificador = idModificador });
         return rowsAffected > 0;
     }
+
+    /// <summary>
+    /// Obtiene los correos de los usuarios activos con el rol indicado asignados a una sede.
+    /// </summary>
+    public async Task<IEnumerable<string>> GetEmailsByRolYSedeAsync(string codigoRol, int idSede)
+    {
+        using var connection = new OracleConnection(_connectionString);
+
+        var sql = @"
+            SELECT DISTINCT u.EMAIL
+            FROM SHM_SEG_USUARIO u
+            INNER JOIN SHM_SEG_ROL r ON r.ID_ROL = u.ID_ROL
+            INNER JOIN SHM_SEG_USUARIO_SEDE us ON us.ID_USUARIO = u.ID_USUARIO
+            WHERE r.CODIGO = :CodigoRol
+              AND r.ACTIVO = 1
+              AND u.ACTIVO = 1
+              AND us.ACTIVO = 1
+              AND us.ID_SEDE = :IdSede
+              AND u.EMAIL IS NOT NULL";
+
+        return await connection.QueryAsync<string>(sql, new { CodigoRol = codigoRol, IdSede = idSede });
+    }
 }

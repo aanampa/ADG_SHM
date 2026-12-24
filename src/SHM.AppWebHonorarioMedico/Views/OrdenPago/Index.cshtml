@@ -83,6 +83,51 @@
 
 @Html.AntiForgeryToken()
 
+<!-- Modal: Exportar detalle de facturas de las ordenes de pago (Req 09) -->
+<div class="modal fade" id="modalExportarDetalle" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-success">
+                <h5 class="modal-title text-white">
+                    <i class="fas fa-file-excel mr-2"></i>Exportar detalle de facturas
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="expSede">Sede</label>
+                    <input type="text" id="expSede" class="form-control" readonly
+                           style="background-color: var(--bg-main);" value="@ViewBag.NombreSede" />
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-6">
+                        <label for="expDesde">Fecha desde <span class="text-danger">*</span></label>
+                        <input type="date" id="expDesde" class="form-control" />
+                    </div>
+                    <div class="form-group col-md-6">
+                        <label for="expHasta">Fecha hasta <span class="text-danger">*</span></label>
+                        <input type="date" id="expHasta" class="form-control" />
+                    </div>
+                </div>
+                <small class="text-muted">
+                    Se exportan las facturas de todas las órdenes de pago de la sede generadas en el rango de fechas,
+                    sin importar los filtros de la pantalla. Rango máximo: 12 meses.
+                </small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                    <i class="fas fa-times mr-1"></i>Cancelar
+                </button>
+                <button type="button" class="btn btn-success" onclick="submitExportarDetalle()">
+                    <i class="fas fa-file-excel mr-1"></i>Exportar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Styles {
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
@@ -207,8 +252,48 @@
             window.location.href = '@Url.Action("Detalle")/' + guid;
         }
 
+        // Req 09 - Excel con el detalle de las facturas de las ordenes de pago generadas en un rango de fechas
         function exportToExcel() {
-            toastr.info('Funcionalidad en desarrollo', 'Exportar');
+            var hoy = new Date();
+            var iso = function (d) {
+                return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            };
+            document.getElementById('expDesde').value = iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+            document.getElementById('expHasta').value = iso(hoy);
+            $('#modalExportarDetalle').modal('show');
+        }
+
+        function submitExportarDetalle() {
+            var desde = document.getElementById('expDesde').value;
+            var hasta = document.getElementById('expHasta').value;
+            var errores = [];
+
+            if (!desde) errores.push('La fecha desde es requerida');
+            if (!hasta) errores.push('La fecha hasta es requerida');
+            if (desde && hasta) {
+                if (desde > hasta) {
+                    errores.push('La fecha desde no puede ser mayor que la fecha hasta');
+                } else {
+                    var limite = new Date(desde + 'T00:00:00');
+                    limite.setMonth(limite.getMonth() + 12);
+                    if (new Date(hasta + 'T00:00:00') > limite) {
+                        errores.push('El rango de fechas no puede ser mayor a 12 meses');
+                    }
+                }
+            }
+
+            if (errores.length > 0) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Campos requeridos',
+                    html: '<ul class="text-left">' + errores.map(function (e) { return '<li>' + e + '</li>'; }).join('') + '</ul>',
+                    confirmButtonColor: '#f26522'
+                });
+                return;
+            }
+
+            $('#modalExportarDetalle').modal('hide');
+            window.location.href = '@Url.Action("ExportarDetalleExcel")?desde=' + desde + '&hasta=' + hasta;
         }
     </script>
 }

@@ -31,6 +31,8 @@ public class DetalleLiquidacionItemDto
     // Produccion
     public string? GuidRegistro { get; set; }
     public int IdProduccion { get; set; }
+    public string? CodigoProduccion { get; set; }
+    public string? NumeroProduccion { get; set; }
     public string? Moneda { get; set; }
 
     // Comprobante (Produccion)
